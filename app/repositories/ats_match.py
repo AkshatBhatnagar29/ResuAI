@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.ats_match import ATSMatch
@@ -68,6 +69,18 @@ class ATSMatchRepository:
             .first()
         )
 
+        def _apply(match: ATSMatch) -> None:
+            match.overall_score = result.overall_score
+            match.skill_score = result.skill_score
+            match.experience_score = result.experience_score
+            match.education_score = result.education_score
+            match.keyword_score = result.keyword_score
+            match.certification_score = result.certification_score
+            match.matched_skills = result.matched_skills
+            match.missing_skills = result.missing_skills
+            match.suggestions = result.suggestions
+            match.analysis = result.analysis
+
         if ats_match is None:
             ats_match = ATSMatch(
                 resume_id=resume_id,
@@ -75,19 +88,27 @@ class ATSMatchRepository:
             )
             db.add(ats_match)
 
-        ats_match.overall_score = result.overall_score
-        ats_match.skill_score = result.skill_score
-        ats_match.experience_score = result.experience_score
-        ats_match.education_score = result.education_score
-        ats_match.keyword_score = result.keyword_score
-        ats_match.certification_score = result.certification_score
+        _apply(ats_match)
 
-        ats_match.matched_skills = result.matched_skills
-        ats_match.missing_skills = result.missing_skills
-        ats_match.suggestions = result.suggestions
-        ats_match.analysis = result.analysis
+        try:
+            db.commit()
+        except IntegrityError:
+            # The (resume_id, job_id) unique constraint can be hit by a
+            # concurrent recompute; reload and apply onto the existing row.
+            db.rollback()
+            ats_match = (
+                db.query(ATSMatch)
+                .filter(
+                    ATSMatch.resume_id == resume_id,
+                    ATSMatch.job_id == job_id,
+                )
+                .first()
+            )
+            if ats_match is None:
+                raise
+            _apply(ats_match)
+            db.commit()
 
-        db.commit()
         db.refresh(ats_match)
 
         return ats_match

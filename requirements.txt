@@ -1,5 +1,7 @@
 fastapi
 uvicorn
+aiofiles
+python-multipart
 playwright
 groq
 python-dotenv

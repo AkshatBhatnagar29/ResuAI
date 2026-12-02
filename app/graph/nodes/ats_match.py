@@ -54,6 +54,22 @@ def ats_match_node(state: WorkflowState):
                     )
                     continue
 
+        if matched_users == 0:
+            state["status"] = "ATS_MATCH_SKIPPED"
+            state["errors"].append(
+                "No users with a parsed resume could be matched."
+            )
+            update_email_stage(
+                state["email_id"],
+                state["status"],
+            )
+            logger.warning(
+                "ATS match produced no users for email %s job_id=%s",
+                state["email_id"],
+                state["job_id"],
+            )
+            return state
+
         state["status"] = "ATS_MATCHED"
         update_email_stage(
             state["email_id"],

@@ -1,0 +1,25 @@
+email_id,prompt_version,expected,predicted,correct,confidence,error_type,subject
+1,v1,1,1,1,0.99,,New Job Opportunity: Decision Analytics Associate / Business Technology Solutions Associate at ZS
+2,v1,0,0,1,0.99,,"Workshop + Claude Certified Architect prep, together for Rs 85,000 (save Rs 20,000)"
+3,v1,1,1,1,0.88,,Re: Campus Detail - Eternal- 1st & 2nd August 2026
+7,v1,1,1,1,0.99,,New Job Opportunity: Python Developer (AI/ML) at Marcxel
+9,v1,0,0,1,0.99,,Ananatam Hall WhatsApp Group
+10,v1,1,1,1,0.96,,Intern at Adobe | ₹1.1 Lakh/Month Stipend Awaits
+11,v1,0,0,1,0.95,,Represent TIET at Integral Cup 2026 – Season 2 | Powered by Jane Street
+18,v1,1,1,1,0.95,,"Grab PPIs, Cash Prizes & more from Adobe, TVS, PepsiCo, & Asian Paints"
+1,v2,1,1,1,0.99,,New Job Opportunity: Decision Analytics Associate / Business Technology Solutions Associate at ZS
+2,v2,0,0,1,0.99,,"Workshop + Claude Certified Architect prep, together for Rs 85,000 (save Rs 20,000)"
+3,v2,1,1,1,0.88,,Re: Campus Detail - Eternal- 1st & 2nd August 2026
+7,v2,1,1,1,0.99,,New Job Opportunity: Python Developer (AI/ML) at Marcxel
+9,v2,0,0,1,0.99,,Ananatam Hall WhatsApp Group
+10,v2,1,1,1,0.95,,Intern at Adobe | ₹1.1 Lakh/Month Stipend Awaits
+11,v2,0,0,1,0.95,,Represent TIET at Integral Cup 2026 – Season 2 | Powered by Jane Street
+18,v2,1,1,1,0.93,,"Grab PPIs, Cash Prizes & more from Adobe, TVS, PepsiCo, & Asian Paints"
+1,v3,1,1,1,0.99,,New Job Opportunity: Decision Analytics Associate / Business Technology Solutions Associate at ZS
+2,v3,0,0,1,0.99,,"Workshop + Claude Certified Architect prep, together for Rs 85,000 (save Rs 20,000)"
+3,v3,1,1,1,0.88,,Re: Campus Detail - Eternal- 1st & 2nd August 2026
+7,v3,1,1,1,0.99,,New Job Opportunity: Python Developer (AI/ML) at Marcxel
+9,v3,0,0,1,0.99,,Ananatam Hall WhatsApp Group
+10,v3,1,1,1,0.95,,Intern at Adobe | ₹1.1 Lakh/Month Stipend Awaits
+11,v3,0,0,1,0.95,,Represent TIET at Integral Cup 2026 – Season 2 | Powered by Jane Street
+18,v3,1,1,1,0.86,,"Grab PPIs, Cash Prizes & more from Adobe, TVS, PepsiCo, & Asian Paints"

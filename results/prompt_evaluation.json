@@ -1,0 +1,370 @@
+{
+  "timestamp": "2026-09-25T07:24:44.482658+00:00",
+  "model": "openai/gpt-oss-120b",
+  "dataset_size": 8,
+  "prompt_versions": {
+    "v1": {
+      "timestamp": "2026-09-25T07:23:16.417490+00:00",
+      "prompt_version": "v1",
+      "dataset_email_ids": [
+        1,
+        2,
+        3,
+        7,
+        9,
+        10,
+        11,
+        18
+      ],
+      "model": "openai/gpt-oss-120b",
+      "total_examples": 8,
+      "positive_examples": 5,
+      "negative_examples": 3,
+      "successful_llm_calls": 8,
+      "invalid_outputs": 0,
+      "api_failures": 0,
+      "metrics": {
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 5,
+        "tn": 3,
+        "fp": 0,
+        "fn": 0,
+        "total_examples": 8
+      },
+      "confusion_matrix": {
+        "tp": 5,
+        "tn": 3,
+        "fp": 0,
+        "fn": 0
+      },
+      "result_rows": [
+        {
+          "email_id": 1,
+          "prompt_version": "v1",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "New Job Opportunity: Decision Analytics Associate / Business Technology Solutions Associate at ZS"
+        },
+        {
+          "email_id": 2,
+          "prompt_version": "v1",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "Workshop + Claude Certified Architect prep, together for Rs 85,000 (save Rs 20,000)"
+        },
+        {
+          "email_id": 3,
+          "prompt_version": "v1",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.88,
+          "error_type": "",
+          "subject": "Re: Campus Detail - Eternal- 1st & 2nd August 2026"
+        },
+        {
+          "email_id": 7,
+          "prompt_version": "v1",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "New Job Opportunity: Python Developer (AI/ML) at Marcxel"
+        },
+        {
+          "email_id": 9,
+          "prompt_version": "v1",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "Ananatam Hall WhatsApp Group"
+        },
+        {
+          "email_id": 10,
+          "prompt_version": "v1",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.96,
+          "error_type": "",
+          "subject": "Intern at Adobe | \u20b91.1 Lakh/Month Stipend Awaits"
+        },
+        {
+          "email_id": 11,
+          "prompt_version": "v1",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.95,
+          "error_type": "",
+          "subject": "Represent TIET at Integral Cup 2026 \u2013 Season 2 | Powered by Jane Street"
+        },
+        {
+          "email_id": 18,
+          "prompt_version": "v1",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.95,
+          "error_type": "",
+          "subject": "Grab PPIs, Cash Prizes & more from Adobe, TVS, PepsiCo, & Asian Paints"
+        }
+      ],
+      "misclassified": []
+    },
+    "v2": {
+      "timestamp": "2026-09-25T07:24:02.317677+00:00",
+      "prompt_version": "v2",
+      "dataset_email_ids": [
+        1,
+        2,
+        3,
+        7,
+        9,
+        10,
+        11,
+        18
+      ],
+      "model": "openai/gpt-oss-120b",
+      "total_examples": 8,
+      "positive_examples": 5,
+      "negative_examples": 3,
+      "successful_llm_calls": 8,
+      "invalid_outputs": 0,
+      "api_failures": 0,
+      "metrics": {
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 5,
+        "tn": 3,
+        "fp": 0,
+        "fn": 0,
+        "total_examples": 8
+      },
+      "confusion_matrix": {
+        "tp": 5,
+        "tn": 3,
+        "fp": 0,
+        "fn": 0
+      },
+      "result_rows": [
+        {
+          "email_id": 1,
+          "prompt_version": "v2",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "New Job Opportunity: Decision Analytics Associate / Business Technology Solutions Associate at ZS"
+        },
+        {
+          "email_id": 2,
+          "prompt_version": "v2",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "Workshop + Claude Certified Architect prep, together for Rs 85,000 (save Rs 20,000)"
+        },
+        {
+          "email_id": 3,
+          "prompt_version": "v2",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.88,
+          "error_type": "",
+          "subject": "Re: Campus Detail - Eternal- 1st & 2nd August 2026"
+        },
+        {
+          "email_id": 7,
+          "prompt_version": "v2",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "New Job Opportunity: Python Developer (AI/ML) at Marcxel"
+        },
+        {
+          "email_id": 9,
+          "prompt_version": "v2",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "Ananatam Hall WhatsApp Group"
+        },
+        {
+          "email_id": 10,
+          "prompt_version": "v2",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.95,
+          "error_type": "",
+          "subject": "Intern at Adobe | \u20b91.1 Lakh/Month Stipend Awaits"
+        },
+        {
+          "email_id": 11,
+          "prompt_version": "v2",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.95,
+          "error_type": "",
+          "subject": "Represent TIET at Integral Cup 2026 \u2013 Season 2 | Powered by Jane Street"
+        },
+        {
+          "email_id": 18,
+          "prompt_version": "v2",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.93,
+          "error_type": "",
+          "subject": "Grab PPIs, Cash Prizes & more from Adobe, TVS, PepsiCo, & Asian Paints"
+        }
+      ],
+      "misclassified": []
+    },
+    "v3": {
+      "timestamp": "2026-09-25T07:24:44.481788+00:00",
+      "prompt_version": "v3",
+      "dataset_email_ids": [
+        1,
+        2,
+        3,
+        7,
+        9,
+        10,
+        11,
+        18
+      ],
+      "model": "openai/gpt-oss-120b",
+      "total_examples": 8,
+      "positive_examples": 5,
+      "negative_examples": 3,
+      "successful_llm_calls": 8,
+      "invalid_outputs": 0,
+      "api_failures": 0,
+      "metrics": {
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "tp": 5,
+        "tn": 3,
+        "fp": 0,
+        "fn": 0,
+        "total_examples": 8
+      },
+      "confusion_matrix": {
+        "tp": 5,
+        "tn": 3,
+        "fp": 0,
+        "fn": 0
+      },
+      "result_rows": [
+        {
+          "email_id": 1,
+          "prompt_version": "v3",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "New Job Opportunity: Decision Analytics Associate / Business Technology Solutions Associate at ZS"
+        },
+        {
+          "email_id": 2,
+          "prompt_version": "v3",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "Workshop + Claude Certified Architect prep, together for Rs 85,000 (save Rs 20,000)"
+        },
+        {
+          "email_id": 3,
+          "prompt_version": "v3",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.88,
+          "error_type": "",
+          "subject": "Re: Campus Detail - Eternal- 1st & 2nd August 2026"
+        },
+        {
+          "email_id": 7,
+          "prompt_version": "v3",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "New Job Opportunity: Python Developer (AI/ML) at Marcxel"
+        },
+        {
+          "email_id": 9,
+          "prompt_version": "v3",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.99,
+          "error_type": "",
+          "subject": "Ananatam Hall WhatsApp Group"
+        },
+        {
+          "email_id": 10,
+          "prompt_version": "v3",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.95,
+          "error_type": "",
+          "subject": "Intern at Adobe | \u20b91.1 Lakh/Month Stipend Awaits"
+        },
+        {
+          "email_id": 11,
+          "prompt_version": "v3",
+          "expected": 0,
+          "predicted": 0,
+          "correct": 1,
+          "confidence": 0.95,
+          "error_type": "",
+          "subject": "Represent TIET at Integral Cup 2026 \u2013 Season 2 | Powered by Jane Street"
+        },
+        {
+          "email_id": 18,
+          "prompt_version": "v3",
+          "expected": 1,
+          "predicted": 1,
+          "correct": 1,
+          "confidence": 0.86,
+          "error_type": "",
+          "subject": "Grab PPIs, Cash Prizes & more from Adobe, TVS, PepsiCo, & Asian Paints"
+        }
+      ],
+      "misclassified": []
+    }
+  }
+}

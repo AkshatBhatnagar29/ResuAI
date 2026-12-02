@@ -5,9 +5,19 @@ from sqlalchemy import pool
 
 from alembic import context
 
+from app.database.base import Base
+from app.core.config import settings
+
+# Ensure all models are imported so Base.metadata is fully populated.
+from app.models import users, job, resume, emails, ats_match  # noqa: F401,E402
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+
+# Use the real database URL from settings instead of the placeholder.
+if settings.DATABASE_URL:
+    config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -16,9 +26,7 @@ if config.config_file_name is not None:
 
 # add your model's MetaData object here
 # for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
+target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

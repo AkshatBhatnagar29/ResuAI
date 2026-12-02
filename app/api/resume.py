@@ -127,9 +127,19 @@ async def upload_resume(
 # Extract Resume Text
 # ---------------------------------------
 
-    text = ResumeService.extract_text(
-        resume.file_path,
-    )
+    try:
+        text = ResumeService.extract_text(
+            resume.file_path,
+        )
+    except Exception as e:
+        try:
+            os.remove(filepath)
+        except OSError:
+            pass
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not read PDF content: {e}",
+        )
 
     ResumeRepository.update_resume_text(
         db,

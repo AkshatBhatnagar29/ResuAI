@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.job import Job
@@ -30,9 +31,18 @@ class JobRepository:
             **job_data,
         )
 
-        db.add(job)
-        db.commit()
-        db.refresh(job)
+        try:
+            db.add(job)
+            db.commit()
+            db.refresh(job)
+        except IntegrityError:
+            # email_id has a UNIQUE constraint; a concurrent run may have
+            # already inserted this job. Reuse the existing row.
+            db.rollback()
+            existing = JobRepository.get_by_email(db, email_id)
+            if existing is not None:
+                return existing
+            raise
 
         return job
 

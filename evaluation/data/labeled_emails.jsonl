@@ -1,0 +1,8 @@
+{"email_id":1,"expected_is_placement":true,"label_source":"human","notes":"Direct recruitment email from Recruitsage for a ZS decision analytics / business technology associate opportunity.","labeled_at":"2026-09-25T12:00:00Z"}
+{"email_id":2,"expected_is_placement":false,"label_source":"human","notes":"Paid AI workshop announcement; no hiring or placement application call to action.","labeled_at":"2026-09-25T12:00:00Z"}
+{"email_id":3,"expected_is_placement":true,"label_source":"human","notes":"Campus detail email for a company drive / placement process; likely recruitment-related.","labeled_at":"2026-09-25T12:00:00Z"}
+{"email_id":7,"expected_is_placement":true,"label_source":"human","notes":"Direct job opportunity from Recruitsage for Python Developer (AI/ML).", "labeled_at":"2026-09-25T12:00:00Z"}
+{"email_id":9,"expected_is_placement":false,"label_source":"human","notes":"Hostel WhatsApp group notice; unrelated to placements or hiring.","labeled_at":"2026-09-25T12:00:00Z"}
+{"email_id":10,"expected_is_placement":true,"label_source":"human","notes":"Internship opportunity at Adobe with stipend and clear application intent.","labeled_at":"2026-09-25T12:00:00Z"}
+{"email_id":11,"expected_is_placement":false,"label_source":"human","notes":"Competition/event announcement without recruitment or hiring intent.","labeled_at":"2026-09-25T12:00:00Z"}
+{"email_id":18,"expected_is_placement":true,"label_source":"human","notes":"Unstop recruitment-style email with multiple companies and job opportunities; clear hiring intent.","labeled_at":"2026-09-25T12:00:00Z"}

@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import logging
 from typing import Optional
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.exceptions import OutputParserException
@@ -28,6 +29,8 @@ from app.schemas.ats_match import ATSMatchResult
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 class GroqService:
@@ -75,11 +78,39 @@ class GroqService:
         head = normalized[:head_len].rstrip()
         tail = normalized[-tail_len:].lstrip()
 
+        logger.warning(
+            "LLM input truncated from %s to %s chars; "
+            "mid-section data may be lost",
+            len(normalized),
+            limit,
+        )
+
         return (
             head
             + "\n\n[TRUNCATED FOR MODEL LIMIT]\n\n"
             + tail
         )
+
+    @staticmethod
+    def _extract_json(candidate: str) -> Optional[str]:
+        """Pull the first JSON-like block out of a possibly fenced reply."""
+        m = re.search(
+            r"```(?:json)?\s*(\{.*?\})\s*```",
+            candidate,
+            flags=re.DOTALL,
+        )
+        if m:
+            return m.group(1)
+
+        m2 = re.search(r"(\{.*\})", candidate, flags=re.DOTALL)
+        if m2:
+            return m2.group(1)
+
+        m3 = re.search(r"(\[.*\])", candidate, flags=re.DOTALL)
+        if m3:
+            return m3.group(1)
+
+        return None
 
     def parse_job(self, page_text: str) -> Job:
         compact_page = self._shrink_text(
@@ -116,26 +147,7 @@ class GroqService:
             # Try to recover JSON from common formats (fenced blocks or raw JSON)
             text = response.content or ""
 
-            # Helper to extract a JSON-like substring
-            def _extract_json(candidate: str) -> Optional[str]:
-                # fenced ```json ... ``` or ``` ... ```
-                m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", candidate, flags=re.DOTALL)
-                if m:
-                    return m.group(1)
-
-                # look for first { ... } block
-                m2 = re.search(r"(\{.*\})", candidate, flags=re.DOTALL)
-                if m2:
-                    return m2.group(1)
-
-                # look for first [ ... ] block
-                m3 = re.search(r"(\[.*\])", candidate, flags=re.DOTALL)
-                if m3:
-                    return m3.group(1)
-
-                return None
-
-            extracted = _extract_json(text)
+            extracted = self._extract_json(text)
 
             if extracted:
                 try:
@@ -215,8 +227,20 @@ Email Body:
             return self.parser.parse(response.content)
 
         except Exception as e:
+            text = response.content or ""
+            extracted = self._extract_json(text)
+
+            if extracted:
+                try:
+                    json.loads(extracted)
+                    return self.parser.parse(extracted)
+                except Exception:
+                    raise ValueError(
+                        f"Invalid response from Groq:\n{text}"
+                    ) from e
+
             raise ValueError(
-                f"Invalid response from Groq:\n{response.content}"
+                f"Invalid response from Groq:\n{text}"
             ) from e
 
     def parse_resume(

@@ -21,7 +21,7 @@ SCOPES = [
 ]
 
 TOKEN_PATH = "token.pickle"
-CREDENTIALS_PATH = "credentials.json"
+CREDENTIALS_PATH = "credentials/credentials.json"
 logger = logging.getLogger(__name__)
 
 
