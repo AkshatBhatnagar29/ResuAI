@@ -51,7 +51,9 @@ def save_router(state: WorkflowState):
 
 def ats_router(state: WorkflowState):
 
-    if state.get("status") == "ATS_MATCHED":
+    # The deadline belongs in the calendar whether or not a resume could be
+    # scored, for example before anyone has uploaded one.
+    if state.get("job_id") is not None:
         return "calendar_sync"
 
     return "finish"

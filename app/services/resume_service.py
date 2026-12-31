@@ -1,7 +1,7 @@
 from pathlib import Path
 import uuid
 from fastapi import UploadFile
-import fitz
+import pymupdf
 
 UPLOAD_DIR = Path("app/uploads/resumes")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -12,14 +12,14 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 class ResumeService:
 
     @staticmethod
-    async def save_resume(file: UploadFile):
+    def save_resume(file: UploadFile):
 
-        extension = Path(file.filename).suffix.lower()
+        extension = Path(file.filename or "").suffix.lower()
 
         if extension != ".pdf":
             raise ValueError("Only PDF files are allowed.")
 
-        content = await file.read()
+        content = file.file.read()
 
         if not content:
             raise ValueError("Empty file.")
@@ -30,18 +30,25 @@ class ResumeService:
         if not content.startswith(b"%PDF"):
             raise ValueError("Invalid PDF file.")
 
-        filename = f"{uuid.uuid4()}{extension}"
-
-        filepath = UPLOAD_DIR / filename
+        # Stored under a random name on disk; the original name is what
+        # people see.
+        filepath = UPLOAD_DIR / f"{uuid.uuid4()}{extension}"
 
         with open(filepath, "wb") as buffer:
             buffer.write(content)
 
-        return filename, str(filepath)
+        return Path(file.filename).name, str(filepath)
+
+    @staticmethod
+    def delete_file(filepath: str | None) -> None:
+
+        if filepath:
+            Path(filepath).unlink(missing_ok=True)
+
     @staticmethod
     def extract_text(filepath: str):
 
-        doc = fitz.open(filepath)
+        doc = pymupdf.open(filepath)
 
         text = ""
 
@@ -50,5 +57,6 @@ class ResumeService:
 
         doc.close()
 
-        return text.strip()
+        # PostgreSQL text columns reject NUL characters.
+        return text.replace("\x00", "").strip()
     

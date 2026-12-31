@@ -54,10 +54,10 @@ def validate_url_node(state: WorkflowState) -> WorkflowState:
 
             return state
 
-        domain = parsed.netloc.lower()
+        domain = (parsed.hostname or "").lower()
 
         if not any(
-            domain.endswith(d)
+            domain == d or domain.endswith(f".{d}")
             for d in SUPPORTED_DOMAINS
         ):
 

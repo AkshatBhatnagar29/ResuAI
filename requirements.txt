@@ -12,7 +12,11 @@ google-auth-httplib2
 beautifulsoup4
 lxml
 pydantic
-sqlalchemy
+# 2.1 changed the default driver behind postgresql:// URLs
+sqlalchemy>=2.0,<2.1
+psycopg2-binary
+alembic
+pymupdf
 apscheduler
 python-dateutil
 requests
@@ -20,3 +24,7 @@ langchain
 langgraph
 langchain-core
 langchain-groq
+
+# tests
+pytest
+httpx

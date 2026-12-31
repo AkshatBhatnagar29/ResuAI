@@ -1,9 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    UploadFile,
+)
 from sqlalchemy.orm import Session
 
 from app.database.dependencies import get_db
+from app.database.session import SessionLocal
 
 from app.repositories.resume_repository import ResumeRepository
+from app.repositories.user_repository import UserRepository
 
 from app.services.resume_service import ResumeService
 from app.services.resume_parser_service import ResumeParserService
@@ -73,6 +82,8 @@ def delete_resume(
             detail="Resume not found.",
         )
 
+    ResumeService.delete_file(resume.file_path)
+
     return {
         "message": "Resume deleted successfully."
     }
@@ -82,22 +93,72 @@ def delete_resume(
 # Upload Resume
 # ---------------------------------------------------
 
+def _recompute_ats(user_id: int) -> None:
+    """Re-score every job after the response is sent (one LLM call per job)."""
+
+    db = SessionLocal()
+
+    try:
+        ATSMatchingService.recompute_for_user(
+            db=db,
+            user_id=user_id,
+        )
+    finally:
+        db.close()
+
+
+# A plain `def` so FastAPI runs it in a worker thread. The LLM calls below
+# block, and inside `async def` they would freeze every other request.
 @router.post("/upload/{user_id}")
-async def upload_resume(
+def upload_resume(
     user_id: int,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
 
+    if UserRepository.get(db, user_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found.",
+        )
+
     try:
 
-        filename, filepath = await ResumeService.save_resume(file)
+        filename, filepath = ResumeService.save_resume(file)
 
     except ValueError as e:
 
         raise HTTPException(
             status_code=400,
             detail=str(e),
+        )
+
+    # Read the PDF before touching the database, so a bad file never
+    # replaces a resume that already works.
+    try:
+
+        text = ResumeService.extract_text(filepath)
+
+    except Exception as e:
+
+        ResumeService.delete_file(filepath)
+
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not read PDF content: {e}",
+        )
+
+    if len(text) < ResumeParserService.MIN_TEXT_LENGTH:
+
+        ResumeService.delete_file(filepath)
+
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This PDF has almost no readable text. "
+                "Scanned or image-only resumes are not supported."
+            ),
         )
 
     resume = ResumeRepository.get_by_user_id(
@@ -107,38 +168,24 @@ async def upload_resume(
 
     if resume:
 
-        resume = ResumeRepository.update_resume_file(
+        old_filepath = resume.file_path
+
+        ResumeRepository.update_resume_file(
             db,
             user_id,
             filename,
             filepath,
         )
+
+        ResumeService.delete_file(old_filepath)
 
     else:
 
-        resume = ResumeRepository.create(
+        ResumeRepository.create(
             db,
             user_id,
             filename,
             filepath,
-        )
-
-    # ---------------------------------------
-# Extract Resume Text
-# ---------------------------------------
-
-    try:
-        text = ResumeService.extract_text(
-            resume.file_path,
-        )
-    except Exception as e:
-        try:
-            os.remove(filepath)
-        except OSError:
-            pass
-        raise HTTPException(
-            status_code=400,
-            detail=f"Could not read PDF content: {e}",
         )
 
     ResumeRepository.update_resume_text(
@@ -147,28 +194,22 @@ async def upload_resume(
         text,
     )
 
-    # ---------------------------------------
-    # Parse Resume
-    # ---------------------------------------
-
     ResumeParserService.parse_resume(
         db=db,
         user_id=user_id,
         force=True,
     )
 
-    # ---------------------------------------
-    # Recompute ATS
-    # ---------------------------------------
-
-    ATSMatchingService.recompute_for_user(
-        db=db,
-        user_id=user_id,
-    )
+    background_tasks.add_task(_recompute_ats, user_id)
 
     return {
-        "message": "Resume uploaded, parsed and ATS updated successfully.",
-        "resume": resume,
+        "message": (
+            "Resume uploaded and parsed. "
+            "Job matches are being updated in the background."
+        ),
+        "resume": ResumeResponse.model_validate(
+            ResumeRepository.get_by_user_id(db, user_id)
+        ),
     }
 
 

@@ -1,877 +1,684 @@
-/* =====================================================
-   RESUAI DASHBOARD – CLIENT-SIDE APPLICATION LOGIC
-   Connects to FastAPI backend · Pure Vanilla JS
-===================================================== */
-
 'use strict';
 
-/* ===================================================
-   STATE
-=================================================== */
-let allJobs = [];
-let allUsers = [];
-let currentTab = 'dashboard';
+/* ---------- State ---------- */
 
-/* ===================================================
-   INIT
-=================================================== */
-document.addEventListener('DOMContentLoaded', () => {
-  updateClock();
-  setInterval(updateClock, 1000);
-  checkSystemStatus();
-  loadDashboard();
-  loadJobs();
-  loadUsers();
-  loadResumes();
-  loadLogs();
-  initDragDrop();
-});
+const state = {
+  jobs: [],
+  users: [],
+  resumes: [],
+  matches: new Map(), // job id -> match, for the selected student
+  studentId: null,
+  matchResult: null,
+  editingStudent: null,
+  loadError: null,
+};
 
-/* ===================================================
-   CLOCK
-=================================================== */
-function updateClock() {
-  const el = document.getElementById('topbar-time');
-  if (!el) return;
-  const now = new Date();
-  el.textContent = now.toLocaleTimeString('en-IN', {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
-  }) + ' · ' + now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const $ = id => document.getElementById(id);
+const DAY = 86_400_000;
+const RUNWAY_DAYS = 28;
+
+/* ---------- Helpers ---------- */
+
+// Job text comes from emails and scraped pages, so everything that goes into
+// innerHTML must pass through esc().
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
 }
 
-/* ===================================================
-   NAVIGATION
-=================================================== */
-function switchTab(tab, el) {
-  if (el && el.tagName === 'A') {
-    el.preventDefault ? el.preventDefault() : (event.returnValue = false);
-  }
-
-  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-
-  const navEl = document.getElementById(`nav-${tab}`);
-  if (navEl) navEl.classList.add('active');
-
-  const tabEl = document.getElementById(`tab-${tab}`);
-  if (tabEl) tabEl.classList.add('active');
-
-  const titles = {
-    dashboard: 'Dashboard', jobs: 'Job Board', ats: 'ATS Matcher',
-    resumes: 'Resume Vault', users: 'Users', logs: 'System Logs'
-  };
-  const bp = document.getElementById('breadcrumb-page');
-  if (bp) bp.textContent = titles[tab] || tab;
-
-  currentTab = tab;
-
-  // Close sidebar on mobile
-  if (window.innerWidth <= 768) {
-    document.getElementById('sidebar').classList.remove('open');
-  }
-
-  return false;
-}
-
-function toggleSidebar() {
-  document.getElementById('sidebar').classList.toggle('open');
-}
-
-/* ===================================================
-   SYSTEM STATUS
-=================================================== */
-async function checkSystemStatus() {
+function safeUrl(url) {
   try {
-    const res = await fetch('/health');
-    const data = await res.json();
-    const chip = document.getElementById('status-chip');
-    const txt  = document.getElementById('status-text');
-    if (data.status === 'ok') {
-      chip.style.background = 'rgba(16,185,129,0.08)';
-      chip.style.border = '1px solid rgba(16,185,129,0.2)';
-      chip.style.color = '#34d399';
-      txt.textContent = 'System Online';
-    }
+    const parsed = new URL(url);
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : null;
   } catch {
-    const chip = document.getElementById('status-chip');
-    const txt  = document.getElementById('status-text');
-    chip.style.background = 'rgba(239,68,68,0.08)';
-    chip.style.border = '1px solid rgba(239,68,68,0.2)';
-    chip.style.color = '#ef4444';
-    txt.textContent = 'Offline';
-    document.querySelectorAll('.stage-status').forEach(s => {
-      s.classList.remove('online');
-      s.classList.add('offline');
-    });
+    return null;
   }
 }
 
-/* ===================================================
-   DASHBOARD
-=================================================== */
-async function loadDashboard() {
+async function api(path, options = {}) {
+  let res;
   try {
-    const [jobsRes, usersRes, resumesRes] = await Promise.allSettled([
-      fetch('/jobs/latest?limit=6'),
-      fetch('/users'),
-      fetch('/resumes/')
-    ]);
-
-    // Stats
-    const jobs    = jobsRes.status === 'fulfilled' && jobsRes.value.ok ? await jobsRes.value.json() : [];
-    const users   = usersRes.status === 'fulfilled' && usersRes.value.ok ? await usersRes.value.json() : [];
-    const resumes = resumesRes.status === 'fulfilled' && resumesRes.value.ok ? await resumesRes.value.json() : [];
-
-    animateCount('stat-jobs-val', jobs.length);
-    animateCount('stat-users-val', users.length);
-    animateCount('stat-resumes-val', resumes.length);
-
-    const calSynced = jobs.filter(j => j.calendar_synced).length;
-    animateCount('stat-cal-val', calSynced);
-
-    // Update badge
-    const badge = document.getElementById('jobs-count-badge');
-    if (badge) badge.textContent = jobs.length;
-
-    // Dashboard job feed
-    renderDashboardFeed(jobs.slice(0, 5));
-
+    res = await fetch(path, options);
   } catch (err) {
-    console.error('Dashboard load error:', err);
+    if (err.name === 'TimeoutError') throw new Error('This is taking too long. Reload in a minute to see if it finished.');
+    throw new Error('Cannot reach the server. Check that ResuAI is running.');
   }
-}
-
-function animateCount(id, target) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  let current = 0;
-  const step = Math.max(1, Math.floor(target / 25));
-  const interval = setInterval(() => {
-    current = Math.min(current + step, target);
-    el.textContent = current;
-    if (current >= target) clearInterval(interval);
-  }, 40);
-}
-
-function renderDashboardFeed(jobs) {
-  const feed = document.getElementById('dashboard-job-feed');
-  if (!feed) return;
-
-  if (!jobs || jobs.length === 0) {
-    feed.innerHTML = '<p style="color:var(--text-muted);font-size:13px;padding:10px 0">No jobs ingested yet. The scheduler will pick them up shortly.</p>';
-    return;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = data?.detail;
+    // FastAPI sends a list of problems for invalid fields.
+    const message = Array.isArray(detail)
+      ? detail.map(d => `${d.loc?.at(-1)}: ${d.msg}`).join('. ')
+      : detail;
+    throw new Error(message || `The server returned an error (${res.status}).`);
   }
-
-  feed.innerHTML = jobs.map(j => `
-    <div class="job-feed-item" onclick="openJobModal(${j.id})" tabindex="0" role="button" aria-label="${j.company} – ${j.role}">
-      <div class="company-avatar" style="${avatarStyle(j.company)}">${initials(j.company)}</div>
-      <div class="job-feed-body">
-        <div class="job-feed-company">${esc(j.company || 'Unknown')}</div>
-        <div class="job-feed-role">${esc(j.role || '—')}</div>
-      </div>
-      <div class="job-feed-meta">
-        <span class="job-type-chip ${chipClass(j.job_type)}">${esc(j.job_type || 'Job')}</span>
-        <span style="font-size:11px;color:var(--text-muted)">${j.location || ''}</span>
-      </div>
-    </div>
-  `).join('');
+  return data;
 }
 
-/* ===================================================
-   JOBS
-=================================================== */
-async function loadJobs() {
+function store(key, value) {
   try {
-    const res = await fetch('/jobs/');
-    if (!res.ok) throw new Error('Failed');
-    allJobs = await res.json();
-    renderJobs(allJobs);
-
-    const badge = document.getElementById('jobs-count-badge');
-    if (badge) badge.textContent = allJobs.length;
-  } catch (err) {
-    document.getElementById('jobs-grid').innerHTML =
-      '<p style="color:#ef4444;padding:20px;grid-column:1/-1">Failed to load jobs. Is the server running?</p>';
-  }
+    if (value === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, value);
+  } catch { /* storage is off, so the choice lasts for this visit only */ }
+  return null;
 }
 
-function renderJobs(jobs) {
-  const grid  = document.getElementById('jobs-grid');
-  const empty = document.getElementById('jobs-empty');
-  if (!grid) return;
-
-  if (!jobs || jobs.length === 0) {
-    grid.innerHTML = '';
-    grid.classList.add('hidden');
-    empty.classList.remove('hidden');
-    return;
-  }
-
-  grid.classList.remove('hidden');
-  empty.classList.add('hidden');
-
-  grid.innerHTML = jobs.map(j => `
-    <div class="job-card" onclick="openJobModal(${j.id})" tabindex="0" role="button" aria-label="Open ${j.company} job details">
-      <div class="job-card-header">
-        <div class="company-avatar" style="${avatarStyle(j.company)}">${initials(j.company)}</div>
-        <div>
-          <div class="job-company-name">${esc(j.company || 'Unknown Company')}</div>
-          <div class="job-role-name">${esc(j.role || 'Role not specified')}</div>
-        </div>
-      </div>
-      <div class="job-card-chips">
-        ${j.job_type ? `<span class="job-type-chip ${chipClass(j.job_type)}">${esc(j.job_type)}</span>` : ''}
-        ${j.location ? `<span class="job-type-chip chip-default">📍 ${esc(j.location)}</span>` : ''}
-        ${j.batch    ? `<span class="job-type-chip chip-default">Batch ${esc(j.batch)}</span>` : ''}
-      </div>
-      <div class="job-card-meta">
-        <div class="meta-item">
-          <span class="meta-key">CTC / Stipend</span>
-          <span class="meta-val">${esc(j.ctc || j.stipend || '—')}</span>
-        </div>
-        <div class="meta-item">
-          <span class="meta-key">Min. CGPA</span>
-          <span class="meta-val">${esc(j.minimum_cgpa || '—')}</span>
-        </div>
-      </div>
-      <div class="job-card-deadline">
-        <span>Deadline</span>
-        <span class="deadline-val">${esc(j.application_deadline || 'Not specified')}</span>
-      </div>
-    </div>
-  `).join('');
+function toast(message, isError = false) {
+  const el = document.createElement('div');
+  el.className = `toast${isError ? ' error' : ''}`;
+  el.textContent = message;
+  $('toasts').append(el);
+  // Reopening the popover lifts it above any dialog that is open.
+  if ($('toasts').matches(':popover-open')) $('toasts').hidePopover();
+  $('toasts').showPopover();
+  setTimeout(() => {
+    el.remove();
+    if (!$('toasts').children.length) $('toasts').hidePopover();
+  }, isError ? 7000 : 3500);
 }
 
-function filterJobs() {
-  const search    = (document.getElementById('job-search')?.value || '').toLowerCase();
-  const batch     = (document.getElementById('job-batch')?.value || '').toLowerCase();
-  const typeFilter = (document.getElementById('job-type-filter')?.value || '').toLowerCase();
-
-  const filtered = allJobs.filter(j => {
-    const matchSearch = !search ||
-      (j.company || '').toLowerCase().includes(search) ||
-      (j.role    || '').toLowerCase().includes(search);
-    const matchBatch  = !batch  || (j.batch || '').toLowerCase().includes(batch);
-    const matchType   = !typeFilter || (j.job_type || '').toLowerCase().includes(typeFilter);
-    return matchSearch && matchBatch && matchType;
-  });
-
-  renderJobs(filtered);
-}
-
-function clearJobFilters() {
-  ['job-search', 'job-batch'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
-  const sel = document.getElementById('job-type-filter');
-  if (sel) sel.value = '';
-  renderJobs(allJobs);
-}
-
-function handleGlobalSearch(val) {
-  if (currentTab !== 'jobs') {
-    switchTab('jobs', null);
-  }
-  const el = document.getElementById('job-search');
-  if (el) { el.value = val; filterJobs(); }
-}
-
-/* ===================================================
-   JOB MODAL
-=================================================== */
-async function openJobModal(jobId) {
-  const job = allJobs.find(j => j.id === jobId);
-  if (!job) {
-    try {
-      const res = await fetch(`/jobs/${jobId}`);
-      if (!res.ok) { showToast('Job not found', 'error'); return; }
-      const j = await res.json();
-      renderJobModal(j);
-    } catch { showToast('Failed to load job', 'error'); return; }
-  } else {
-    renderJobModal(job);
-  }
-  document.getElementById('job-modal').classList.remove('hidden');
-}
-
-function renderJobModal(j) {
-  document.getElementById('job-modal-title').textContent = j.role || 'Job Details';
-  document.getElementById('job-modal-company').textContent = j.company || '';
-
-  const skills = (j.skills_required || []).map(s => `
-    <span style="display:inline-block;background:rgba(37,99,235,0.1);border:1px solid rgba(37,99,235,0.2);
-    color:var(--blue-300);font-size:12px;padding:3px 10px;border-radius:20px;margin:3px;">${esc(s)}</span>
-  `).join('');
-
-  const branches = (j.eligible_branches || []).join(', ') || '—';
-  const process  = (j.selection_process || []).map((p,i) => `
-    <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
-      <span style="width:22px;height:22px;border-radius:50%;background:rgba(37,99,235,0.15);color:var(--blue-300);
-      font-size:11px;font-weight:700;display:grid;place-items:center;flex-shrink:0">${i+1}</span>
-      <span style="font-size:13px;color:var(--text-secondary)">${esc(p)}</span>
-    </div>
-  `).join('');
-
-  document.getElementById('job-modal-body').innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px">
-      ${metaBlock('Job Type',    j.job_type)}
-      ${metaBlock('Location',    j.location)}
-      ${metaBlock('CTC',         j.ctc)}
-      ${metaBlock('Stipend',     j.stipend)}
-      ${metaBlock('Min. CGPA',   j.minimum_cgpa)}
-      ${metaBlock('Batch',       j.batch)}
-      ${metaBlock('Eligible Branches', branches)}
-      ${metaBlock('Deadline',    j.application_deadline)}
-      ${metaBlock('Calendar',    j.calendar_synced ? '✅ Synced' : '⏳ Pending')}
-    </div>
-    ${j.job_description ? `
-      <div style="margin-bottom:18px">
-        <div class="ats-detail-label">Job Description</div>
-        <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;
-        padding:14px;font-size:13px;color:var(--text-secondary);line-height:1.7;max-height:200px;overflow-y:auto">
-          ${esc(j.job_description)}
-        </div>
-      </div>` : ''}
-    ${skills ? `<div style="margin-bottom:18px"><div class="ats-detail-label">Skills Required</div><div style="margin-top:8px">${skills}</div></div>` : ''}
-    ${process ? `<div><div class="ats-detail-label">Selection Process</div><div style="margin-top:8px">${process}</div></div>` : ''}
-    ${j.apply_url ? `
-      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">
-        <a href="${esc(j.apply_url)}" target="_blank" class="btn-primary" style="text-decoration:none;display:inline-flex">
-          Apply Now ↗
-        </a>
-      </div>` : ''}
-  `;
-}
-
-function metaBlock(label, val) {
-  if (!val) return '';
-  return `
-    <div class="ats-detail-item">
-      <div class="ats-detail-label">${esc(label)}</div>
-      <div class="ats-detail-val">${esc(String(val))}</div>
-    </div>`;
-}
-
-function closeJobModal() {
-  document.getElementById('job-modal').classList.add('hidden');
-}
-
-/* ===================================================
-   ATS MATCHER
-=================================================== */
-async function runAtsMatch() {
-  const userId = document.getElementById('ats-user-id')?.value?.trim();
-  const jobId  = document.getElementById('ats-job-id')?.value?.trim();
-
-  if (!userId || !jobId) { showToast('Please enter both User ID and Job ID', 'error'); return; }
-
-  const btn = document.getElementById('ats-match-btn');
-  btn.disabled = true;
-  btn.textContent = 'Analysing… (AI may take ~30s)';
-
-  const controller = new AbortController();
-  const timeoutId  = setTimeout(() => controller.abort(), 90_000);
-
+async function withBusy(button, label, work) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
   try {
-    const res = await fetch(`/ats/match/${userId}/${jobId}`, { method: 'POST', signal: controller.signal });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'Match failed');
-    }
-    const data = await res.json();
-    clearTimeout(timeoutId);
-    renderAtsResult(data);
-    showToast('ATS match computed!', 'success');
-  } catch (err) {
-    clearTimeout(timeoutId);
-    const msg = err.name === 'AbortError' ? 'Request timed out. Try again.' : err.message;
-    showToast(msg, 'error');
+    return await work();
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg> Analyze Match`;
+    button.disabled = false;
+    button.textContent = original;
   }
 }
 
-async function loadUserMatches() {
-  const userId = document.getElementById('ats-view-user')?.value?.trim();
-  if (!userId) { showToast('Enter a User ID', 'error'); return; }
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const student = () => state.users.find(u => u.id === state.studentId);
+const jobById = id => state.jobs.find(j => j.id === id);
+const jobLabel = j => j ? `${j.company || 'Unknown company'}, ${j.role || 'role not given'}` : 'Deleted job';
+const emptyNote = (title, text, action = '') =>
+  `<div class="empty"><strong>${title}</strong><p>${text}</p>${action}</div>`;
 
-  try {
-    const res = await fetch(`/ats/resume/${userId}`);
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'Failed');
-    }
-    const matches = await res.json();
-    renderMatchList(matches);
-  } catch (err) {
-    showToast(err.message, 'error');
+/* ---------- Deadlines ---------- */
+
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function deadlineOf(job) {
+  if (!job.deadline_at) {
+    return { level: 'none', days: Infinity, time: Infinity, short: 'No date', long: job.application_deadline || 'Not given' };
   }
+  const at = new Date(job.deadline_at);
+  const days = Math.round((startOfDay(at) - startOfDay(new Date())) / DAY);
+  const closed = at < new Date();
+  const level = closed ? 'closed' : days <= 2 ? 'urgent' : days <= 7 ? 'soon' : 'later';
+  const short = closed ? 'Closed' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days`;
+  const date = at.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  const time = at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return { level, days, closed, time: at.getTime(), at, short, long: `${date}, ${time}` };
 }
 
-function renderAtsResult(data) {
-  const placeholder = document.getElementById('ats-result-placeholder');
-  const content     = document.getElementById('ats-result-content');
+const isOpen = job => !deadlineOf(job).closed;
 
-  placeholder.classList.add('hidden');
-  content.classList.remove('hidden');
+/* ---------- Fit ---------- */
 
-  const score   = parseFloat(data.match_score || data.score || 0);
-  const pct     = Math.round(score * (score <= 1 ? 100 : 1));
-  const cls     = pct >= 70 ? 'score-good' : pct >= 45 ? 'score-mid' : 'score-low';
-  const label   = pct >= 70 ? '🎯 Strong Match' : pct >= 45 ? '⚡ Moderate Match' : '⚠️ Weak Match';
+const scoreLevel = score => (score >= 70 ? 'strong' : score >= 45 ? 'fair' : 'weak');
+const scoreWord = score => ({ strong: 'Strong match', fair: 'Fair match', weak: 'Weak match' }[scoreLevel(score)]);
 
-  content.innerHTML = `
-    <div class="ats-result-card">
-      <div class="ats-score-banner ${cls}">
-        <div class="score-number">${pct}%</div>
-        <div class="score-label">${label}</div>
-      </div>
-      <div class="ats-detail-grid">
-        ${metaBlock('User ID',  data.user_id)}
-        ${metaBlock('Job ID',   data.job_id)}
-        ${metaBlock('Match ID', data.id)}
-        ${metaBlock('Computed', data.created_at ? new Date(data.created_at).toLocaleString('en-IN') : '—')}
-      </div>
-      ${data.matched_skills?.length ? `
-        <div class="ats-detail-label" style="margin-bottom:8px">Matched Skills</div>
-        <div>${data.matched_skills.map(s =>
-          `<span style="display:inline-block;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);
-          color:#34d399;font-size:12px;padding:3px 10px;border-radius:20px;margin:3px;">${esc(s)}</span>`
-        ).join('')}</div>` : ''}
-      ${data.missing_skills?.length ? `
-        <div class="ats-detail-label" style="margin-top:14px;margin-bottom:8px">Missing Skills</div>
-        <div>${data.missing_skills.map(s =>
-          `<span style="display:inline-block;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);
-          color:#ef4444;font-size:12px;padding:3px 10px;border-radius:20px;margin:3px;">${esc(s)}</span>`
-        ).join('')}</div>` : ''}
-      ${data.suggestions ? `
-        <div class="ats-detail-label" style="margin-top:14px;margin-bottom:6px">AI Suggestions</div>
-        <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;
-        padding:14px;font-size:13px;color:var(--text-secondary);line-height:1.7">${esc(data.suggestions)}</div>` : ''}
-    </div>
-  `;
+function belowCutoff(job) {
+  const cgpa = student()?.cgpa;
+  const cutoff = parseFloat(String(job.minimum_cgpa ?? '').match(/\d+(\.\d+)?/)?.[0]);
+  // A cutoff above 10 is a percentage, which cannot be compared with a CGPA.
+  return cgpa != null && cutoff <= 10 && cgpa < cutoff;
 }
 
-function renderMatchList(matches) {
-  const placeholder = document.getElementById('ats-result-placeholder');
-  const content     = document.getElementById('ats-result-content');
-  placeholder.classList.add('hidden');
-  content.classList.remove('hidden');
+const typeOf = job => (job.job_type || '').toLowerCase().replace(/[^a-z]/g, '');
 
-  if (!matches || matches.length === 0) {
-    content.innerHTML = `<div class="ats-placeholder"><p class="empty-title">No matches found for this user.</p></div>`;
-    return;
+/* ---------- Loading ---------- */
+
+async function loadAll() {
+  const [jobs, users, resumes] = await Promise.allSettled([api('/jobs/'), api('/users'), api('/resumes/')]);
+  state.loadError = [jobs, users, resumes].find(r => r.status === 'rejected')?.reason.message ?? null;
+  if (jobs.status === 'fulfilled') state.jobs = jobs.value;
+  if (users.status === 'fulfilled') state.users = users.value.sort((a, b) => a.id - b.id);
+  if (resumes.status === 'fulfilled') state.resumes = resumes.value;
+
+  if (!student()) {
+    const saved = Number(store('student'));
+    state.studentId = (state.users.find(u => u.id === saved) ?? state.users[0])?.id ?? null;
   }
+  await loadMatches();
 
-  content.innerHTML = `
-    <div class="ats-result-card">
-      <div class="card-header">
-        <h3 class="card-title">All Matches — ${matches.length} result${matches.length !== 1 ? 's' : ''}</h3>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:10px">
-        ${matches.map(m => {
-          const score = parseFloat(m.match_score || m.score || 0);
-          const pct   = Math.round(score * (score <= 1 ? 100 : 1));
-          const cls   = pct >= 70 ? 'score-good' : pct >= 45 ? 'score-mid' : 'score-low';
-          return `
-            <div style="display:flex;align-items:center;gap:14px;padding:14px;border-radius:10px;
-            border:1px solid var(--border);background:rgba(255,255,255,0.02)">
-              <div class="ats-score-banner ${cls}" style="padding:10px 18px;margin:0;min-width:70px;text-align:center">
-                <div style="font-size:22px;font-weight:800;font-family:'Space Grotesk',sans-serif">${pct}%</div>
-              </div>
-              <div>
-                <div style="font-size:14px;font-weight:600;color:var(--text-primary)">Job #${m.job_id}</div>
-                <div style="font-size:12px;color:var(--text-muted);margin-top:3px">Match ID: ${m.id}</div>
-              </div>
-            </div>`;
-        }).join('')}
-      </div>
-    </div>`;
+  $('server-status').textContent = state.loadError ? 'Server problem' : 'Server running';
+  $('server-status').className = state.loadError ? 'down' : 'up';
+  if (state.loadError) toast(state.loadError, true);
+  render();
 }
 
-/* ===================================================
-   RESUMES
-=================================================== */
-async function loadResumes() {
-  try {
-    const res = await fetch('/resumes/');
-    if (!res.ok) throw new Error('Failed');
-    const resumes = await res.json();
-    renderResumeList(resumes);
-    animateCount('stat-resumes-val', resumes.length);
-  } catch {
-    const el = document.getElementById('resumes-list');
-    if (el) el.innerHTML = '<p style="color:var(--text-muted);font-size:13px;padding:10px">Could not load resumes.</p>';
-  }
+async function loadMatches() {
+  const id = state.studentId;
+  const hasResume = state.resumes.some(r => r.user_id === id);
+  const matches = hasResume ? await api(`/ats/resume/${id}`).catch(() => []) : [];
+  if (id !== state.studentId) return; // another student was picked meanwhile
+  state.matches = new Map(matches.map(m => [m.job_id, m]));
 }
 
-function renderResumeList(resumes) {
-  const el = document.getElementById('resumes-list');
-  if (!el) return;
-
-  if (!resumes || resumes.length === 0) {
-    el.innerHTML = '<p style="color:var(--text-muted);font-size:13px;padding:10px 0">No resumes uploaded yet.</p>';
-    return;
-  }
-
-  el.innerHTML = resumes.map(r => `
-    <div class="resume-item">
-      <div class="resume-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20">
-          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
-          <polyline points="14 2 14 8 20 8"/>
-        </svg>
-      </div>
-      <div class="resume-info">
-        <div class="resume-filename">${esc(r.file_name || r.filename || 'resume.pdf')}</div>
-        <div class="resume-meta">User #${r.user_id} · ${r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN') : ''}</div>
-      </div>
-      <button class="action-btn" title="Delete" onclick="deleteResume(${r.id})">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16">
-          <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/>
-          <path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/>
-        </svg>
-      </button>
-    </div>
-  `).join('');
-}
-
-function handleFileSelect(input) {
-  const hint = document.getElementById('upload-filename');
-  if (input.files && input.files[0]) {
-    hint.textContent = input.files[0].name;
-    hint.style.color = 'var(--blue-300)';
-  }
-}
-
-function initDragDrop() {
-  const dz = document.getElementById('dropzone');
-  if (!dz) return;
-  dz.addEventListener('dragover', e => { e.preventDefault(); dz.style.borderColor = 'var(--blue-400)'; });
-  dz.addEventListener('dragleave', () => { dz.style.borderColor = ''; });
-  dz.addEventListener('drop', e => {
-    e.preventDefault();
-    dz.style.borderColor = '';
-    const file = e.dataTransfer.files[0];
-    if (file && file.type === 'application/pdf') {
-      const input = document.getElementById('resume-file');
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      input.files = dt.files;
-      handleFileSelect(input);
-    } else {
-      showToast('Please drop a PDF file', 'error');
-    }
-  });
-}
-
-async function uploadResume() {
-  const file   = document.getElementById('resume-file')?.files?.[0];
-  const userId = document.getElementById('upload-user-id')?.value?.trim();
-  const status = document.getElementById('upload-status');
-
-  if (!file)   { showToast('Select a PDF file first', 'error'); return; }
-  if (!userId) { showToast('Enter a User ID', 'error'); return; }
-
-  const btn = document.getElementById('upload-btn');
-  btn.disabled = true;
-  status.className = 'upload-status hidden';
-
-  // Rotating status messages — Groq can take 20-40s when rate-limited
-  const stages = [
-    '📤 Uploading file…',
-    '🤖 AI is parsing your resume…',
-    '⏳ Groq LLM processing (may take ~30s)…',
-    '🔄 Computing ATS scores…',
-    '🧠 Still working — almost there…',
-  ];
-  let stageIdx = 0;
-  btn.textContent = stages[0];
-  const stageTimer = setInterval(() => {
-    stageIdx = Math.min(stageIdx + 1, stages.length - 1);
-    btn.textContent = stages[stageIdx];
-  }, 7000);
-
-  // 90-second hard timeout so the button never freezes forever
-  const controller = new AbortController();
-  const timeoutId  = setTimeout(() => controller.abort(), 90_000);
-
-  try {
-    const form = new FormData();
-    form.append('file', file);
-    const res = await fetch(`/resumes/upload/${userId}`, {
-      method: 'POST',
-      body: form,
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'Upload failed');
-    }
-    status.className = 'upload-status success';
-    status.textContent = '✅ Resume uploaded, parsed and ATS updated successfully!';
-    showToast('Resume uploaded & parsed!', 'success');
-    loadResumes();
-  } catch (err) {
-    clearTimeout(timeoutId);
-    const msg = err.name === 'AbortError'
-      ? 'Request timed out after 90s. The server may still be processing — check Resumes list in a moment.'
-      : err.message;
-    status.className = 'upload-status error';
-    status.textContent = `❌ ${msg}`;
-    showToast(msg, 'error');
-  } finally {
-    clearInterval(stageTimer);
-    btn.disabled = false;
-    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Upload &amp; Parse`;
-  }
-}
-
-async function deleteResume(resumeId) {
-  if (!confirm('Delete this resume?')) return;
-  try {
-    const res = await fetch(`/resumes/${resumeId}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('Delete failed');
-    showToast('Resume deleted', 'success');
-    loadResumes();
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-}
-
-/* ===================================================
-   USERS
-=================================================== */
-async function loadUsers() {
-  try {
-    const res = await fetch('/users');
-    if (!res.ok) throw new Error('Failed');
-    allUsers = await res.json();
-    renderUsersTable(allUsers);
-    animateCount('stat-users-val', allUsers.length);
-  } catch {
-    const tb = document.getElementById('users-tbody');
-    if (tb) tb.innerHTML = '<tr><td colspan="7" class="table-loading" style="color:#ef4444">Failed to load users</td></tr>';
-  }
-}
-
-function renderUsersTable(users) {
-  const tbody = document.getElementById('users-tbody');
-  if (!tbody) return;
-
-  if (!users || users.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="table-loading">No users found. Add a user to get started.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = users.map(u => `
-    <tr>
-      <td>${u.id}</td>
-      <td class="td-primary">${esc(u.name || '—')}</td>
-      <td>${esc(u.email || '—')}</td>
-      <td>${esc(u.branch || '—')}</td>
-      <td>${esc(u.batch || '—')}</td>
-      <td>${esc(u.cgpa != null ? String(u.cgpa) : '—')}</td>
-      <td>
-        <button class="action-btn" title="View ATS matches" onclick="viewUserAts(${u.id})">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="15" height="15">
-            <circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/>
-          </svg>
-        </button>
-      </td>
-    </tr>
-  `).join('');
-}
-
-function viewUserAts(userId) {
-  switchTab('ats', document.getElementById('nav-ats'));
-  const el = document.getElementById('ats-view-user');
-  if (el) { el.value = userId; loadUserMatches(); }
-}
-
-function openUserModal() {
-  document.getElementById('user-modal').classList.remove('hidden');
-}
-
-function closeUserModal() {
-  document.getElementById('user-modal').classList.add('hidden');
-}
-
-async function createUser() {
-  const name   = document.getElementById('u-name')?.value?.trim();
-  const email  = document.getElementById('u-email')?.value?.trim();
-  const branch = document.getElementById('u-branch')?.value?.trim();
-  const batch  = document.getElementById('u-batch')?.value?.trim();
-  const cgpa   = document.getElementById('u-cgpa')?.value?.trim();
-
-  if (!name || !email) { showToast('Name and email are required', 'error'); return; }
-
-  try {
-    const res = await fetch('/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, branch, batch, cgpa: cgpa ? parseFloat(cgpa) : null })
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || 'Failed to create user');
-    }
-
-    showToast('User created!', 'success');
-    closeUserModal();
-    loadUsers();
-
-    // Clear form
-    ['u-name','u-email','u-branch','u-batch','u-cgpa'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.value = '';
-    });
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-}
-
-/* ===================================================
-   LOGS
-=================================================== */
 async function loadLogs() {
   try {
-    const res = await fetch('/logs-data');
-    if (!res.ok) {
-      // Fallback: use the HTML endpoint and parse
-      loadLogsFromHtml();
-      return;
+    const logs = await api('/logs-data');
+    for (const [id, text] of [['log-out', logs.out], ['log-err', logs.err]]) {
+      $(id).textContent = text || 'Nothing here.';
+      $(id).scrollTop = $(id).scrollHeight;
     }
-    const data = await res.json();
-    setLog('log-out', 'out-lines', data.out || 'No output log yet.');
-    setLog('log-err', 'err-lines', data.err || 'No error log yet.');
-  } catch {
-    loadLogsFromHtml();
+  } catch (err) {
+    $('log-out').textContent = err.message;
   }
 }
 
-async function loadLogsFromHtml() {
-  try {
-    const res = await fetch('/status');
-    if (!res.ok) throw new Error();
-    const text = await res.text();
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(text, 'text/html');
-    const pre = doc.querySelector('pre');
-    const content = pre ? pre.textContent : 'No log available.';
-    setLog('log-out', 'out-lines', content);
-    setLog('log-err', 'err-lines', 'See application output.');
-  } catch {
-    setLog('log-out', 'out-lines', 'Could not load logs. Check server.');
-    setLog('log-err', 'err-lines', 'Could not load error log.');
+/* ---------- Rendering ---------- */
+
+function render() {
+  renderPickers();
+  renderHome();
+  renderJobs();
+  renderMatchView();
+  renderResumes();
+  renderStudents();
+}
+
+function renderPickers() {
+  const options = state.users.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+  for (const id of ['student-picker', 'match-student', 'upload-student']) {
+    $(id).innerHTML = options || '<option value="">No students yet</option>';
+    $(id).disabled = !options;
+    if (state.studentId) $(id).value = state.studentId;
   }
+
+  const selectedJob = $('match-job').value;
+  $('match-job').innerHTML = [...state.jobs]
+    .sort((a, b) => jobLabel(a).localeCompare(jobLabel(b)))
+    .map(j => `<option value="${j.id}">${esc(jobLabel(j))}</option>`).join('') || '<option value="">No jobs yet</option>';
+  if (jobById(Number(selectedJob))) $('match-job').value = selectedJob;
+
+  const batches = [...new Set(state.jobs.flatMap(j => (j.batch || '').match(/20\d\d/g) || []))].sort();
+  const batch = $('filter-batch').value;
+  $('filter-batch').innerHTML = '<option value="">Any</option>' + batches.map(b => `<option>${b}</option>`).join('');
+  if (batches.includes(batch)) $('filter-batch').value = batch;
+
+  $('nav-jobs-count').textContent = state.jobs.filter(isOpen).length || '';
 }
 
-function setLog(logId, countId, content) {
-  const el = document.getElementById(logId);
-  const ct = document.getElementById(countId);
-  if (!el) return;
-  el.textContent = content;
-  if (ct) ct.textContent = content.split('\n').length + ' lines';
-  // Auto-scroll to bottom
-  el.scrollTop = el.scrollHeight;
+function matchBadge(job) {
+  const match = state.matches.get(job.id);
+  if (!match) return '<span class="score none">Not scored</span>';
+  return `<span class="score ${scoreLevel(match.overall_score)}"><b>${match.overall_score}</b> match</span>`;
 }
 
-function clearLogs() {
-  setLog('log-out', 'out-lines', '');
-  setLog('log-err', 'err-lines', '');
+function jobRow(job) {
+  const deadline = deadlineOf(job);
+  const facts = [job.job_type, job.location, job.ctc || job.stipend].filter(Boolean)
+    .map(f => `<span>${esc(f)}</span>`).join('');
+  return `
+    <button class="job-row ${deadline.level}" data-job="${job.id}">
+      <span class="due"><b>${deadline.short}</b><small>${esc(deadline.at ? deadline.long : job.application_deadline || '')}</small></span>
+      <span class="what">
+        <b>${esc(job.company || 'Unknown company')}</b>
+        <span>${esc(job.role || 'Role not given')}</span>
+        <span class="facts">${facts}</span>
+      </span>
+      <span class="fit">
+        ${matchBadge(job)}
+        ${belowCutoff(job) ? `<small class="cutoff">Needs ${esc(job.minimum_cgpa)} CGPA</small>` : ''}
+      </span>
+    </button>`;
 }
 
-/* ===================================================
-   REFRESH ALL
-=================================================== */
-function refreshAll() {
-  loadDashboard();
-  loadJobs();
-  loadUsers();
-  loadResumes();
-  loadLogs();
-  checkSystemStatus();
-  showToast('Refreshing all data…', 'info');
+function noJobsNote() {
+  return state.loadError
+    ? emptyNote('Jobs could not be loaded', esc(state.loadError), '<button class="btn" data-action="refresh">Try again</button>')
+    : emptyNote('No jobs yet', 'Placement mail is checked every 5 minutes. New jobs show up here on their own.');
 }
 
-/* ===================================================
-   TOAST NOTIFICATIONS
-=================================================== */
-function showToast(msg, type = 'info') {
-  const container = document.getElementById('toast-container');
-  const toast = document.createElement('div');
-  toast.className = `toast ${type}`;
+function renderHome() {
+  const open = state.jobs.filter(isOpen).sort((a, b) => deadlineOf(a).time - deadlineOf(b).time);
+  const thisWeek = open.filter(j => deadlineOf(j).days <= 7).length;
+  const today = open.filter(j => deadlineOf(j).days === 0).length;
 
-  const icons = {
-    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></svg>',
-    error:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
-    info:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  $('home-title').textContent = !state.jobs.length ? 'No deadlines yet'
+    : today ? `${plural(today, 'deadline')} today`
+    : thisWeek ? `${plural(thisWeek, 'deadline')} in the next 7 days`
+    : 'Nothing due in the next 7 days';
+  $('home-summary').textContent = state.jobs.length
+    ? `${plural(open.length, 'open job')}, ${open.filter(j => j.calendar_synced).length} in your calendar.` : '';
+
+  renderRunway(open);
+  $('home-next').innerHTML = open.slice(0, 5).map(jobRow).join('')
+    + (open.length > 5 ? `<a class="more" href="#jobs">See all ${open.length} open jobs</a>` : '')
+    || noJobsNote();
+
+  const who = student();
+  $('home-best-title').textContent = who ? `Best matches for ${who.name.split(' ')[0]}` : 'Best matches';
+  const best = open.filter(j => state.matches.has(j.id) && !belowCutoff(j))
+    .sort((a, b) => state.matches.get(b.id).overall_score - state.matches.get(a.id).overall_score)
+    .slice(0, 4);
+  $('home-best').innerHTML = !who
+    ? emptyNote('Add yourself first', 'Match scores need a student and a resume.', '<button class="btn" data-action="new-student">Add student</button>')
+    : best.length ? `<ol class="best">${best.map(j => {
+        const m = state.matches.get(j.id);
+        const missing = m.missing_skills.slice(0, 3).map(esc).join(', ');
+        return `<li><button data-job="${j.id}">
+          <span class="meter ${scoreLevel(m.overall_score)}" style="--v:${m.overall_score}"><b>${m.overall_score}</b></span>
+          <span><b>${esc(j.company)}</b><span>${esc(j.role)}</span><small>${missing ? `Missing ${missing}` : 'All listed skills covered'}</small></span>
+        </button></li>`;
+      }).join('')}</ol>`
+    : state.resumes.some(r => r.user_id === who.id)
+      ? emptyNote('No scores yet', 'Scores appear as jobs are compared with this resume.', '<a class="btn" href="#match">Check a match</a>')
+      : emptyNote('No resume uploaded', `Upload ${esc(who.name.split(' ')[0])}'s resume to see which jobs fit.`, '<a class="btn" href="#resumes">Upload resume</a>');
+}
+
+function renderRunway(open) {
+  const today = startOfDay(new Date());
+  const dated = open.filter(j => deadlineOf(j).days < RUNWAY_DAYS);
+  $('runway-wrap').hidden = !dated.length;
+
+  const days = Array.from({ length: RUNWAY_DAYS }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+    const month = i === 0 || d.getDate() === 1 ? d.toLocaleDateString('en-IN', { month: 'short' }) : '';
+    const weekend = [0, 6].includes(d.getDay());
+    return `<div class="day${weekend ? ' weekend' : ''}${i === 0 ? ' today' : ''}" style="grid-column:${i + 1}">
+      <span>${month}</span><b>${d.getDate()}</b></div>`;
+  }).join('');
+
+  // Each flag is wider than its day, so overlapping ones move down a lane.
+  const SPAN = 5;
+  const lanes = [];
+  const flags = dated.map(job => {
+    const deadline = deadlineOf(job);
+    const flip = deadline.days > RUNWAY_DAYS - SPAN;
+    const start = flip ? deadline.days - SPAN + 1 : deadline.days;
+    let lane = lanes.findIndex(end => end < start);
+    if (lane === -1) lane = lanes.length;
+    lanes[lane] = start + SPAN - 1;
+    return `<button class="flag ${deadline.level}${flip ? ' flip' : ''}" data-job="${job.id}"
+      style="grid-column:${start + 1} / span ${SPAN};grid-row:${lane + 2}"
+      aria-label="${esc(jobLabel(job))}, due ${esc(deadline.long)}">${esc(job.company || 'Unknown')}</button>`;
+  }).join('');
+
+  $('runway').innerHTML = days + flags;
+}
+
+function filteredJobs() {
+  const form = new FormData($('filters'));
+  const query = $('search').value.trim().toLowerCase();
+  const list = state.jobs.filter(j =>
+    (form.get('closed') || isOpen(j))
+    && (!query || [j.company, j.role, j.location, ...j.skills_required].some(t => (t || '').toLowerCase().includes(query)))
+    && (!form.get('type') || typeOf(j).includes(form.get('type')))
+    && (!form.get('batch') || (j.batch || '').includes(form.get('batch'))));
+
+  const byDeadline = (a, b) => {
+    const [x, y] = [deadlineOf(a), deadlineOf(b)];
+    if (!!x.closed !== !!y.closed) return x.closed ? 1 : -1;
+    return x.time === y.time ? 0 : x.closed ? y.time - x.time : x.time - y.time;
   };
-
-  toast.innerHTML = `${icons[type] || icons.info}<span>${esc(msg)}</span>`;
-  container.appendChild(toast);
-  setTimeout(() => {
-    toast.style.animation = 'toastIn 0.3s ease reverse';
-    setTimeout(() => toast.remove(), 300);
-  }, 3500);
+  const score = j => state.matches.get(j.id)?.overall_score ?? -1;
+  return list.sort({
+    deadline: byDeadline,
+    match: (a, b) => score(b) - score(a) || byDeadline(a, b),
+    newest: (a, b) => new Date(b.created_at) - new Date(a.created_at),
+  }[form.get('sort')]);
 }
 
-/* ===================================================
-   UTILITIES
-=================================================== */
-function esc(str) {
-  if (str == null) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+function renderJobs() {
+  const list = filteredJobs();
+  const closed = state.jobs.filter(j => !isOpen(j)).length;
+  $('jobs-summary').textContent = state.jobs.length
+    ? `${plural(list.length, 'job')} shown${closed && !$('filters').elements.closed.checked ? `, ${closed} closed hidden` : ''}.` : '';
+  $('jobs-list').innerHTML = list.map(jobRow).join('')
+    || (state.jobs.length
+      ? emptyNote('No jobs match', 'Try a shorter search or fewer filters.', '<button class="btn" data-action="clear-filters">Clear filters</button>')
+      : noJobsNote());
 }
 
-function initials(str) {
-  if (!str) return '?';
-  const words = str.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
+const chips = (items, kind = '') => `<ul class="chips ${kind}">${items.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`;
+
+function matchDetail(match, job) {
+  const parts = [['Skills', match.skill_score], ['Experience', match.experience_score], ['Education', match.education_score],
+    ['Keywords', match.keyword_score], ['Certifications', match.certification_score]];
+  return `
+    <div class="result">
+      <div class="result-head">
+        <span class="meter big ${scoreLevel(match.overall_score)}" style="--v:${match.overall_score}"><b>${match.overall_score}</b></span>
+        <div><h2>${scoreWord(match.overall_score)}</h2><p>${esc(jobLabel(job))}</p></div>
+      </div>
+      <dl class="bars">${parts.map(([label, value]) =>
+        `<dt>${label}</dt><dd><span class="bar ${scoreLevel(value)}" style="--v:${value}"></span><b>${value}</b></dd>`).join('')}</dl>
+      ${match.analysis ? `<p class="analysis">${esc(match.analysis)}</p>` : ''}
+      ${match.missing_skills.length ? `<h3>Missing from the resume</h3>${chips(match.missing_skills, 'missing')}` : ''}
+      ${match.matched_skills.length ? `<h3>Already covered</h3>${chips(match.matched_skills, 'covered')}` : ''}
+      ${match.suggestions.length ? `<h3>What to change</h3><ul class="suggestions">${match.suggestions.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+    </div>`;
 }
 
-const AVATAR_PALETTES = [
-  ['#1d4ed8','#3b82f6'], ['#0e7490','#06b6d4'], ['#7c3aed','#8b5cf6'],
-  ['#065f46','#10b981'], ['#92400e','#f59e0b'], ['#be123c','#f43f5e'],
-  ['#1e3a5f','#2563eb'], ['#134e4a','#14b8a6'],
-];
-
-function avatarStyle(company) {
-  const idx = company ? (company.charCodeAt(0) + (company.charCodeAt(1) || 0)) % AVATAR_PALETTES.length : 0;
-  const [from, to] = AVATAR_PALETTES[idx];
-  return `background:linear-gradient(135deg,${from},${to});color:#fff;`;
+function renderMatchView() {
+  const matches = [...state.matches.values()].sort((a, b) => b.overall_score - a.overall_score);
+  const shown = state.matches.get(state.matchResult) ?? matches[0];
+  $('match-result').innerHTML = shown ? matchDetail(shown, jobById(shown.job_id))
+    : emptyNote('Nothing scored yet', 'Pick a student with a resume and a job, then check the match.');
+  $('match-list').innerHTML = matches.length
+    ? `<ul class="scored">${matches.map(m => `<li><button data-match="${m.job_id}"${m === shown ? ' aria-current="true"' : ''}>
+        <span>${esc(jobLabel(jobById(m.job_id)))}</span><span class="score ${scoreLevel(m.overall_score)}"><b>${m.overall_score}</b></span>
+      </button></li>`).join('')}</ul>`
+    : '<p class="muted">Scores for this student will be listed here.</p>';
 }
 
-function chipClass(type) {
-  if (!type) return 'chip-default';
-  const t = type.toLowerCase();
-  if (t.includes('intern'))    return 'chip-internship';
-  if (t.includes('full') || t.includes('fte')) return 'chip-fulltime';
-  if (t.includes('ppo'))       return 'chip-ppo';
-  return 'chip-default';
+function renderResumes() {
+  $('resume-list').innerHTML = state.resumes.map(r => {
+    const owner = state.users.find(u => u.id === r.user_id);
+    const skills = r.parsed_resume?.skills ?? [];
+    return `<article class="resume">
+      <div>
+        <h2>${esc(owner?.name ?? `Student ${r.user_id}`)}</h2>
+        <p class="muted">${esc(r.file_name)}, updated ${new Date(r.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+        ${r.parsed_resume ? chips(skills.slice(0, 12)) + (skills.length > 12 ? `<p class="muted">and ${skills.length - 12} more skills</p>` : '')
+          : '<p class="cutoff">This resume was saved but not read. Read it again to get match scores.</p>'}
+      </div>
+      <div class="actions">
+        ${r.parsed_resume ? '' : `<button class="btn" data-action="reparse" data-id="${r.user_id}">Read again</button>`}
+        <button class="btn danger" data-action="delete-resume" data-id="${r.id}">Delete</button>
+      </div>
+    </article>`;
+  }).join('') || emptyNote('No resumes yet', 'Upload one to start getting match scores.');
 }
 
-/* Close modals on overlay click */
-document.addEventListener('click', e => {
-  if (e.target.id === 'job-modal')  closeJobModal();
-  if (e.target.id === 'user-modal') closeUserModal();
-});
+function renderStudents() {
+  $('student-list').innerHTML = state.users.length ? `
+    <div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Email</th><th>Branch</th><th>Graduates</th><th class="num">CGPA</th><th>Resume</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>${state.users.map(u => `<tr>
+        <th scope="row">${esc(u.name)}</th><td>${esc(u.email)}</td><td>${esc(u.branch || 'Not set')}</td>
+        <td>${u.graduation_year ?? 'Not set'}</td><td class="num">${u.cgpa ?? 'Not set'}</td>
+        <td>${state.resumes.some(r => r.user_id === u.id) ? 'Uploaded' : 'None'}</td>
+        <td><button class="btn quiet" data-action="edit-student" data-id="${u.id}">Edit<span class="sr-only"> ${esc(u.name)}</span></button></td>
+      </tr>`).join('')}</tbody>
+    </table></div>`
+    : emptyNote('No students yet', 'Add yourself to get match scores.', '<button class="btn" data-action="new-student">Add student</button>');
+}
 
-/* Close modals on Escape */
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    closeJobModal();
-    closeUserModal();
+/* ---------- Job drawer ---------- */
+
+function renderJobDialog(job) {
+  const deadline = deadlineOf(job);
+  const match = state.matches.get(job.id);
+  const apply = safeUrl(job.apply_url);
+  const facts = [['Pay', job.ctc], ['Stipend', job.stipend], ['Type', job.job_type], ['Location', job.location],
+    ['CGPA cutoff', job.minimum_cgpa], ['Batch', job.batch], ['Branches', job.eligible_branches.join(', ')]].filter(f => f[1]);
+
+  $('job-body').innerHTML = `
+    <div class="drawer-head ${deadline.level}">
+      <button class="icon-btn" data-action="close-dialog" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+      <p class="due-line"><b>${deadline.short}</b> ${esc(deadline.long)}</p>
+      <h2 id="job-title">${esc(job.company || 'Unknown company')}</h2>
+      <p>${esc(job.role || 'Role not given')}</p>
+      <div class="actions">
+        ${apply ? `<a class="btn primary" href="${esc(apply)}" target="_blank" rel="noopener noreferrer">Apply</a>` : ''}
+        ${job.calendar_synced
+          ? `<button class="btn" data-action="calendar-remove" data-id="${job.id}">Remove from calendar</button>`
+          : job.deadline_at ? `<button class="btn" data-action="calendar-add" data-id="${job.id}">Add to calendar</button>` : ''}
+      </div>
+    </div>
+    <div class="drawer-body">
+      ${belowCutoff(job) ? `<p class="notice">${esc(student().name)} has a CGPA of ${student().cgpa}. This job asks for ${esc(job.minimum_cgpa)}.</p>` : ''}
+      <dl class="facts-list">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <div class="fit-line">
+        ${match ? `${matchBadge(job)}<button class="btn quiet" data-action="open-match" data-id="${job.id}">See why</button>`
+          : `<span class="muted">Not scored for ${esc(student()?.name ?? 'anyone')} yet.</span>${student() ? `<button class="btn quiet" data-action="open-match" data-id="${job.id}">Check match</button>` : ''}`}
+      </div>
+      ${job.skills_required.length ? `<h3>Skills</h3>${chips(job.skills_required)}` : ''}
+      ${job.selection_process.length ? `<h3>Selection rounds</h3><ol class="rounds">${job.selection_process.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+      ${job.job_description ? `<h3>About the role</h3><p class="description">${esc(job.job_description)}</p>` : ''}
+    </div>`;
+}
+
+function openJob(id) {
+  const job = jobById(id);
+  if (!job) return;
+  renderJobDialog(job);
+  if (!$('job-dialog').open) $('job-dialog').showModal();
+  $('job-dialog').scrollTop = 0;
+}
+
+function openStudentDialog(user = null) {
+  const form = $('student-form');
+  state.editingStudent = user?.id ?? null;
+  form.reset();
+  for (const input of form.elements) if (input.name) input.value = user?.[input.name] ?? '';
+  form.elements.email.disabled = !!user; // the API does not allow changing it
+  $('student-title').textContent = user ? 'Edit student' : 'Add student';
+  $('student-save').textContent = user ? 'Save changes' : 'Add student';
+  $('student-error').textContent = '';
+  $('student-dialog').showModal();
+}
+
+/* ---------- Actions ---------- */
+
+const actions = {
+  'toggle-menu': () => setMenu(!document.body.classList.contains('menu-open')),
+  'close-menu': () => setMenu(false),
+  'close-dialog': button => button.closest('dialog').close(),
+  'new-student': () => openStudentDialog(),
+  'edit-student': button => openStudentDialog(state.users.find(u => u.id === Number(button.dataset.id))),
+  'reload-logs': loadLogs,
+
+  refresh: async button => {
+    button.disabled = true;
+    await loadAll();
+    button.disabled = false;
+    if (!state.loadError) toast('Up to date');
+  },
+
+  'toggle-theme': () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    store('theme', root.dataset.theme);
+  },
+
+  'clear-filters': () => {
+    $('filters').reset();
+    $('search').value = '';
+    renderJobs();
+  },
+
+  'open-match': button => {
+    const id = Number(button.dataset.id);
+    $('job-dialog').close();
+    $('match-job').value = id;
+    location.hash = 'match';
+    if (state.matches.has(id)) {
+      state.matchResult = id;
+      renderMatchView();
+    } else {
+      $('match-form').requestSubmit();
+    }
+  },
+
+  'calendar-add': button => changeCalendar(button, 'POST', `/calendar/sync/${button.dataset.id}`, 'Adding', 'Added to calendar'),
+  'calendar-remove': button => changeCalendar(button, 'DELETE', `/calendar/${button.dataset.id}`, 'Removing', 'Removed from calendar'),
+
+  'delete-resume': async button => {
+    if (!confirm('Delete this resume and its match scores?')) return;
+    await api(`/resumes/${button.dataset.id}`, { method: 'DELETE' });
+    toast('Resume deleted');
+    await loadAll();
+  },
+
+  reparse: async button => {
+    await withBusy(button, 'Reading', () => api(`/resumes/parse/${button.dataset.id}?force=true`, { method: 'POST' }));
+    toast('Resume read');
+    await loadAll();
+  },
+};
+
+async function changeCalendar(button, method, path, busy, done) {
+  await withBusy(button, busy, () => api(path, { method }));
+  const job = await api(`/jobs/${button.dataset.id}`);
+  state.jobs = state.jobs.map(j => (j.id === job.id ? job : j));
+  render();
+  renderJobDialog(job);
+  toast(done);
+}
+
+async function submitMatch(event) {
+  event.preventDefault();
+  const jobId = Number($('match-job').value);
+  if (!state.studentId || !jobId) return toast('Add a student and wait for a job first', true);
+  const studentId = state.studentId;
+  try {
+    const match = await withBusy(event.target.querySelector('button'), 'Checking, up to 30 seconds', () =>
+      api(`/ats/match/${studentId}/${jobId}`, { method: 'POST', signal: AbortSignal.timeout(90_000) }));
+    if (studentId !== state.studentId) return;
+    state.matches.set(jobId, match);
+    state.matchResult = jobId;
+    render();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function submitResume(event) {
+  event.preventDefault();
+  const file = $('resume-file').files[0];
+  const note = $('upload-note');
+  const userId = $('upload-student').value;
+  note.className = 'form-note error';
+  if (!userId) return void (note.textContent = 'Add a student first.');
+  if (!file) return void (note.textContent = 'Choose a PDF first.');
+  if (file.size > 5 * 1024 * 1024) return void (note.textContent = 'This file is over 5 MB. Export a smaller PDF.');
+  note.textContent = '';
+
+  const body = new FormData();
+  body.append('file', file);
+  try {
+    await withBusy(event.target.querySelector('button.primary'), 'Reading resume, up to a minute', () =>
+      api(`/resumes/upload/${userId}`, { method: 'POST', body, signal: AbortSignal.timeout(120_000) }));
+    note.className = 'form-note';
+    note.textContent = 'Resume uploaded. Job scores are being updated and will appear over the next few minutes.';
+    $('resume-file').value = '';
+    showFileName();
+  } catch (err) {
+    note.textContent = err.message;
+  }
+  await loadAll();
+}
+
+async function submitStudent(event) {
+  event.preventDefault();
+  const form = event.target;
+  const invalid = [...form.elements].find(el => el.willValidate && !el.checkValidity());
+  if (invalid) {
+    const label = invalid.closest('label').firstChild.textContent.trim();
+    $('student-error').textContent = `${label}: ${invalid.validationMessage}`;
+    return invalid.focus();
+  }
+  const data = Object.fromEntries(new FormData(form));
+  for (const key of Object.keys(data)) data[key] = data[key].trim() || null;
+  for (const key of ['cgpa', 'graduation_year']) if (data[key] !== null) data[key] = Number(data[key]);
+
+  const id = state.editingStudent;
+  try {
+    const saved = await api(id ? `/users/${id}` : '/users', {
+      method: id ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!id) selectStudentId(saved.id);
+    $('student-dialog').close();
+    toast(id ? 'Changes saved' : 'Student added');
+    await loadAll();
+  } catch (err) {
+    $('student-error').textContent = err.message;
+  }
+}
+
+function selectStudentId(id) {
+  state.studentId = id;
+  state.matchResult = null;
+  store('student', id);
+}
+
+async function selectStudent(event) {
+  selectStudentId(Number(event.target.value));
+  await loadMatches();
+  render();
+}
+
+function showFileName() {
+  $('file-name').textContent = $('resume-file').files[0]?.name ?? 'Choose a PDF or drop it here';
+}
+
+/* ---------- Navigation ---------- */
+
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  document.querySelector('.menu-btn').setAttribute('aria-expanded', open);
+}
+
+function showView() {
+  const wanted = location.hash.slice(1);
+  if (wanted === 'main') return; // skip link
+  const name = $(`view-${wanted}`) ? wanted : 'home';
+  document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== `view-${name}`; });
+  document.querySelectorAll('.sidebar nav a').forEach(a => {
+    if (a.hash === `#${name}`) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  setMenu(false);
+  scrollTo(0, 0);
+  if (name === 'activity') loadLogs();
+}
+
+/* ---------- Events ---------- */
+
+document.addEventListener('click', async event => {
+  if (event.target.matches('dialog')) return event.target.close(); // backdrop
+  const el = event.target.closest('[data-action], [data-job], [data-match]');
+  if (!el) return;
+  if (el.dataset.job) return openJob(Number(el.dataset.job));
+  if (el.dataset.match) {
+    state.matchResult = Number(el.dataset.match);
+    return renderMatchView();
+  }
+  try {
+    await actions[el.dataset.action](el);
+  } catch (err) {
+    toast(err.message, true);
   }
 });
+
+$('search').addEventListener('input', () => {
+  if (location.hash !== '#jobs') location.hash = 'jobs';
+  renderJobs();
+});
+$('filters').addEventListener('change', renderJobs);
+$('filters').addEventListener('submit', e => e.preventDefault());
+$('match-form').addEventListener('submit', submitMatch);
+$('upload-form').addEventListener('submit', submitResume);
+$('student-form').addEventListener('submit', submitStudent);
+$('student-picker').addEventListener('change', selectStudent);
+$('match-student').addEventListener('change', selectStudent);
+$('resume-file').addEventListener('change', showFileName);
+
+$('dropzone').addEventListener('dragover', e => { e.preventDefault(); $('dropzone').classList.add('over'); });
+$('dropzone').addEventListener('dragleave', () => $('dropzone').classList.remove('over'));
+$('dropzone').addEventListener('drop', e => {
+  e.preventDefault();
+  $('dropzone').classList.remove('over');
+  const file = e.dataTransfer.files[0];
+  if (!file?.name.toLowerCase().endsWith('.pdf')) return toast('Only PDF files work here', true);
+  $('resume-file').files = e.dataTransfer.files;
+  showFileName();
+});
+
+window.addEventListener('hashchange', showView);
+showView();
+loadAll();

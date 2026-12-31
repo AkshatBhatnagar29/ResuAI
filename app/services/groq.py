@@ -122,7 +122,7 @@ class GroqService:
             [
                 (
                     "system",
-                    JOB_PARSER_SYSTEM_PROMPT + "\n\n{format_instructions}",
+                    JOB_PARSER_SYSTEM_PROMPT,
                 ),
                 (
                     "human",
@@ -283,4 +283,3 @@ Email Body:
         response = self.llm.invoke(prompt)
 
         return ats_match_parser.parse(response.content)
-groq_service = GroqService()

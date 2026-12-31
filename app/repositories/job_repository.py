@@ -115,7 +115,7 @@ class JobRepository:
             query = query.filter(Job.role.ilike(f"%{role}%"))
 
         if batch:
-            query = query.filter(Job.batch == batch)
+            query = query.filter(Job.batch.ilike(f"%{batch}%"))
 
         return query.all()
 

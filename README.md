@@ -120,7 +120,7 @@ Start the application:
 uvicorn app.main:app --reload
 ```
 
-A browser window will open automatically. Follow these steps:
+The dashboard opens right away. On the first run a browser window for Google sign-in also opens. Follow these steps:
 
 1. Sign in with your Gmail account.
 2. Grant the requested **Gmail** and **Calendar** permissions.
@@ -163,7 +163,7 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-Once running, open the interactive Swagger API docs at:
+Once running, open the dashboard at `http://127.0.0.1:8000/`. The interactive Swagger API docs are at:
 
 ```
 http://127.0.0.1:8000/docs
@@ -186,6 +186,18 @@ The complete placement automation pipeline runs as follows:
 9. **ATS Matching** — the job is matched against the uploaded resume(s).
 10. **Calendar Sync** — application deadlines are synced to Google Calendar.
 
+### Running the tests
+
+```bash
+python -m pytest
+```
+
+The API tests need an empty PostgreSQL database and are skipped without one. **They drop and recreate every table in it**, so never point this at your real database:
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres:password@localhost:5432/resuai_test python -m pytest
+```
+
 ---
 
 ## 12. Common Issues
@@ -195,6 +207,7 @@ The complete placement automation pipeline runs as follows:
 | Gmail login repeats every run | Delete `token.pickle` and re-authenticate. |
 | Calendar events missing | Ensure the Calendar API is enabled, then delete `token.pickle` and re-authenticate. |
 | Playwright cannot access RecruitSage | Re-run `python login_recruitsage.py` to refresh the session. |
+| Scanned resume is rejected | The PDF holds images instead of text. Export it again from Word, Docs or LaTeX. |
 | Groq Error 413 | The prompt exceeds the token limit — reduce or chunk the scraped page content before sending it to the LLM. |
 
 ---

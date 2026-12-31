@@ -1,10 +1,10 @@
 from datetime import timedelta
 
-from dateutil import parser
 from googleapiclient.discovery import build
 
 from app.auth.google_calendar import get_calendar_credentials
 from app.models.job import Job
+from app.services.deadlines import parse_deadline
 
 
 class CalendarService:
@@ -20,34 +20,38 @@ class CalendarService:
 
         self.calendar_id = "primary"
 
-    def create_event(self, job: Job) -> dict:
+    @staticmethod
+    def _event_body(job: Job) -> dict:
 
-        if not job.application_deadline:
-            raise ValueError("Application deadline not found.")
+        deadline = parse_deadline(job.application_deadline, job.created_at)
 
-        deadline = parser.parse(
-            job.application_deadline.replace("·", " "),
-            fuzzy=True,
+        # A one-hour block at 9 am on the day, or earlier if the deadline is
+        end_time = min(
+            deadline.replace(hour=10, minute=0, second=0, microsecond=0),
+            deadline,
         )
+        start_time = end_time - timedelta(hours=1)
 
-        # Make the event one hour long
-        start_time = deadline.replace(hour=9, minute=0, second=0, microsecond=0)
-        end_time = start_time + timedelta(hours=1)
+        lines = [
+            ("Deadline", job.application_deadline),
+            ("Company", job.company),
+            ("Role", job.role),
+            ("Job Type", job.job_type),
+            ("CTC", job.ctc),
+            ("Stipend", job.stipend),
+            ("Minimum CGPA", job.minimum_cgpa),
+            ("Batch", job.batch),
+            ("Skills Required", ", ".join(job.skills_required or [])),
+            ("Apply", job.apply_url),
+        ]
 
-        event = {
-            "summary": f"📌 Apply: {job.role} @ {job.company}",
+        return {
+            "summary": (
+                f"📌 Apply: {job.role or 'Job'} @ {job.company or 'Unknown'}"
+            ),
             "location": job.location or "",
-            "description": (
-                f"Company: {job.company}\n"
-                f"Role: {job.role}\n"
-                f"Job Type: {job.job_type}\n"
-                f"CTC: {job.ctc}\n"
-                f"Stipend: {job.stipend}\n"
-                f"Minimum CGPA: {job.minimum_cgpa}\n"
-                f"Batch: {job.batch}\n\n"
-                f"Apply URL:\n{job.apply_url}\n\n"
-                f"Skills Required:\n"
-                f"{', '.join(job.skills_required or [])}"
+            "description": "\n".join(
+                f"{label}: {value}" for label, value in lines if value
             ),
             "start": {
                 "dateTime": start_time.isoformat(),
@@ -60,25 +64,16 @@ class CalendarService:
             "reminders": {
                 "useDefault": False,
                 "overrides": [
-                    {
-                        "method": "popup",
-                        "minutes": 10080,   # 7 days
-                    },
-                    {
-                        "method": "popup",
-                        "minutes": 2880,    # 2 days
-                    },
-                    {
-                        "method": "popup",
-                        "minutes": 1440,    # 1 day
-                    },
-                    {
-                        "method": "popup",
-                        "minutes": 120,     # 2 hours
-                    },
+                    # 7 days, 2 days, 1 day and 2 hours before
+                    {"method": "popup", "minutes": minutes}
+                    for minutes in (10080, 2880, 1440, 120)
                 ],
             },
         }
+
+    def create_event(self, job: Job) -> dict:
+
+        event = self._event_body(job)
 
         created_event = (
             self.service.events()
@@ -110,46 +105,7 @@ class CalendarService:
 
         event = self.get_event(event_id)
 
-        deadline = parser.parse(
-            job.application_deadline.replace("·", " "),
-            fuzzy=True,
-        )
-
-        start_time = deadline.replace(
-            hour=9,
-            minute=0,
-            second=0,
-            microsecond=0,
-        )
-
-        end_time = start_time + timedelta(hours=1)
-
-        event["summary"] = f"📌 Apply: {job.role} @ {job.company}"
-
-        event["location"] = job.location or ""
-
-        event["description"] = (
-            f"Company: {job.company}\n"
-            f"Role: {job.role}\n"
-            f"Job Type: {job.job_type}\n"
-            f"CTC: {job.ctc}\n"
-            f"Stipend: {job.stipend}\n"
-            f"Minimum CGPA: {job.minimum_cgpa}\n"
-            f"Batch: {job.batch}\n\n"
-            f"Apply URL:\n{job.apply_url}\n\n"
-            f"Skills Required:\n"
-            f"{', '.join(job.skills_required or [])}"
-        )
-
-        event["start"] = {
-            "dateTime": start_time.isoformat(),
-            "timeZone": "Asia/Kolkata",
-        }
-
-        event["end"] = {
-            "dateTime": end_time.isoformat(),
-            "timeZone": "Asia/Kolkata",
-        }
+        event.update(self._event_body(job))
 
         updated = (
             self.service.events()

@@ -1,9 +1,14 @@
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.llm_types import StrList
 
 
 class Job(BaseModel):
+    # Models often answer 7.5 rather than "7.5".
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
     company: Optional[str] = None
 
     role: Optional[str] = None
@@ -16,7 +21,7 @@ class Job(BaseModel):
 
     stipend: Optional[str] = None
 
-    eligible_branches: list[str] = Field(default_factory=list)
+    eligible_branches: StrList = Field(default_factory=list)
 
     minimum_cgpa: Optional[str] = None
 
@@ -24,10 +29,10 @@ class Job(BaseModel):
 
     application_deadline: Optional[str] = None
 
-    selection_process: list[str] = Field(default_factory=list)
+    selection_process: StrList = Field(default_factory=list)
 
     job_description: Optional[str] = None
 
-    skills_required: list[str] = Field(default_factory=list)
+    skills_required: StrList = Field(default_factory=list)
 
     apply_url: Optional[str] = None

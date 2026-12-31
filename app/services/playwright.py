@@ -60,7 +60,7 @@ class PlaywrightService:
                 ):
 
                     await page.screenshot(
-                        path="debug_login.png",
+                        path="logs/debug_login.png",
                         full_page=True,
                     )
 
@@ -72,13 +72,6 @@ class PlaywrightService:
                 html = await page.content()
 
                 title = await page.title()
-
-                with open(
-                    "debug.html",
-                    "w",
-                    encoding="utf-8",
-                ) as f:
-                    f.write(html)
 
                 soup = BeautifulSoup(
                     html,
