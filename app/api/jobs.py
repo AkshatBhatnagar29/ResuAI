@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.dependencies import get_db
@@ -26,7 +26,7 @@ def get_jobs(
     response_model=list[JobResponse],
 )
 def get_latest_jobs(
-    limit: int = 10,
+    limit: int = Query(10, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     return JobRepository.get_latest(db, limit)

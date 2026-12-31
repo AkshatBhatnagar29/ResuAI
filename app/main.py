@@ -1,5 +1,6 @@
 
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -8,10 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.logging import configure_logging
 from app.database.init_db import create_tables
-from app.scheduler.email_scheduler import (
-    sync_and_process_emails,
-    start_scheduler,
-)
+from app.scheduler.email_scheduler import start_scheduler
 from app.services.email_processor import EmailProcessor
 from app.services.service_container import ServiceContainer
 
@@ -34,7 +32,7 @@ app = FastAPI(title="RESUAI")
 
 def _read_log_tail(path: Path, lines: int = 200) -> str:
     if not path.exists():
-        return "No log file yet."
+        return "No log file yet. Logs are saved when the app is started with start_server.ps1."
 
     with path.open("r", encoding="utf-8", errors="ignore") as handle:
         content = handle.readlines()
@@ -59,8 +57,8 @@ def startup():
 
     ServiceContainer.initialize()
 
-    sync_and_process_emails()
-
+    # The first Gmail sync runs right away in the background, so the
+    # dashboard opens without waiting for it (or for Google sign-in).
     start_scheduler()
 
     print("=" * 70)
@@ -151,7 +149,7 @@ def status_page():
         <p><strong>State:</strong> Running</p>
         <p><strong>Checked at:</strong> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
         <p><a href="/">Home</a> | <a href="/logs">Logs</a></p>
-        <pre style="background:#f5f5f5;padding:12px;border-radius:6px;white-space:pre-wrap;">{log_tail}</pre>
+        <pre style="background:#f5f5f5;padding:12px;border-radius:6px;white-space:pre-wrap;">{escape(log_tail)}</pre>
       </body>
     </html>
     """
@@ -169,9 +167,9 @@ def logs_page():
         <h2>Recent Logs</h2>
         <p><a href="/">Home</a> | <a href="/status">Status</a></p>
         <h3>Application output</h3>
-        <pre style="background:#f5f5f5;padding:12px;border-radius:6px;white-space:pre-wrap;">{out_log}</pre>
+        <pre style="background:#f5f5f5;padding:12px;border-radius:6px;white-space:pre-wrap;">{escape(out_log)}</pre>
         <h3>Errors</h3>
-        <pre style="background:#f5f5f5;padding:12px;border-radius:6px;white-space:pre-wrap;">{err_log}</pre>
+        <pre style="background:#f5f5f5;padding:12px;border-radius:6px;white-space:pre-wrap;">{escape(err_log)}</pre>
       </body>
     </html>
     """

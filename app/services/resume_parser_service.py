@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 class ResumeParserService:
 
     PARSER_VERSION = "v1"
+    MIN_TEXT_LENGTH = 100
 
     @staticmethod
     def parse_resume(
@@ -40,7 +41,7 @@ class ResumeParserService:
         # Validate extracted text
         if (
             not resume.resume_text
-            or len(resume.resume_text.strip()) < 100
+            or len(resume.resume_text.strip()) < ResumeParserService.MIN_TEXT_LENGTH
         ):
 
             logger.warning(
@@ -92,7 +93,7 @@ class ResumeParserService:
             db=db,
             resume_id=resume.id,
             parsed_resume=parsed_resume,
-            parser_version=self.PARSER_VERSION if False else ResumeParserService.PARSER_VERSION,
+            parser_version=ResumeParserService.PARSER_VERSION,
         )
 
         logger.info(

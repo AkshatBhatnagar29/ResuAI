@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.repositories.job_repository import JobRepository
 from app.services.calendar_service import CalendarService
+from app.services.deadlines import parse_deadline
 
 
 class CalendarSyncService:
@@ -18,6 +19,9 @@ class CalendarSyncService:
 
         if job is None:
             raise ValueError("Job not found.")
+
+        # Fail on a missing date before asking Google for anything.
+        parse_deadline(job.application_deadline, job.created_at)
 
         calendar = CalendarService()
 

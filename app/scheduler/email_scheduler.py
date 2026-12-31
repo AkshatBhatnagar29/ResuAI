@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.schedulers.base import STATE_RUNNING
@@ -11,6 +11,30 @@ from app.services.gmail import GmailService
 
 scheduler = BackgroundScheduler()
 logger = logging.getLogger(__name__)
+
+
+# email id -> (attempts so far, earliest time of the next attempt).
+# Without this, an email that keeps failing costs LLM calls every 5 minutes
+# forever. Held in memory: a restart retries everything once.
+_retries: dict[int, tuple[int, datetime]] = {}
+MAX_RETRY_DELAY = timedelta(hours=12)
+
+
+def _retry_is_due(email_id: int) -> bool:
+
+    _, next_attempt = _retries.get(email_id, (0, datetime.min))
+
+    return datetime.now() >= next_attempt
+
+
+def _schedule_retry(email_id: int) -> None:
+
+    attempts = _retries.get(email_id, (0, datetime.min))[0] + 1
+    delay = min(
+        timedelta(minutes=5) * 2 ** min(attempts, 10),
+        MAX_RETRY_DELAY,
+    )
+    _retries[email_id] = (attempts, datetime.now() + delay)
 
 
 def _log_next_run_time() -> None:
@@ -32,12 +56,11 @@ def sync_and_process_emails():
     print(f"Scheduler Run : {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}")
     print("=" * 70)
 
-    gmail_service = GmailService()
     logger.info("Starting Gmail sync run")
     emails = []
 
     try:
-        emails = gmail_service.read_latest_emails()
+        emails = GmailService().read_latest_emails()
     except Exception as e:
         print(f"Gmail Error : {e}")
         logger.exception("Gmail sync failed")
@@ -71,7 +94,11 @@ def sync_and_process_emails():
         print(f"New Emails Saved : {new_emails}")
         logger.info("Saved %s new emails", new_emails)
 
-        pending = EmailRepository.get_unprocessed(db)
+        pending = [
+            email
+            for email in EmailRepository.get_unprocessed(db)
+            if _retry_is_due(email.id)
+        ]
 
         print(f"Pending Emails : {len(pending)}")
         logger.info(
@@ -94,6 +121,9 @@ def sync_and_process_emails():
                     email.processing_stage,
                     email.subject,
                 )
+
+                # Counted up front, so a crash backs off too.
+                _schedule_retry(email.id)
 
                 result = EmailProcessor.process(email.id)
 
@@ -160,6 +190,7 @@ def start_scheduler():
         trigger="interval",
         minutes=5,          # Change to 5 or 10 in production
         id="gmail_scheduler",
+        next_run_time=datetime.now(),
         replace_existing=True,
         max_instances=1,
         coalesce=True,

@@ -1,15 +1,21 @@
-from typing import Optional
+from typing import Annotated, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.llm_types import NoneToList, StrList, StrOrEmpty
 
 
-class Education(BaseModel):
+class _LLMModel(BaseModel):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
 
-    degree: str = Field(
+
+class Education(_LLMModel):
+
+    degree: StrOrEmpty = Field(
         description="Degree earned by the candidate"
     )
 
-    institution: str = Field(
+    institution: StrOrEmpty = Field(
         description="College or University name"
     )
 
@@ -23,33 +29,33 @@ class Education(BaseModel):
     end_year: Optional[str] = None
 
 
-class Experience(BaseModel):
+class Experience(_LLMModel):
 
-    company: str
+    company: StrOrEmpty
 
-    role: str
+    role: StrOrEmpty
 
     duration: Optional[str] = None
 
     description: Optional[str] = None
 
 
-class Project(BaseModel):
+class Project(_LLMModel):
 
-    title: str
+    title: StrOrEmpty
 
     description: Optional[str] = None
 
-    technologies: list[str] = []
+    technologies: StrList = []
 
 
-class ParsedResume(BaseModel):
+class ParsedResume(_LLMModel):
 
-    name: str
+    name: StrOrEmpty
 
-    email: str
+    email: StrOrEmpty
 
-    phone: str
+    phone: StrOrEmpty
 
     linkedin: Optional[str] = None
 
@@ -61,16 +67,16 @@ class ParsedResume(BaseModel):
 
     summary: Optional[str] = None
 
-    skills: list[str] = []
+    skills: StrList = []
 
-    education: list[Education] = []
+    education: Annotated[list[Education], NoneToList] = []
 
-    experience: list[Experience] = []
+    experience: Annotated[list[Experience], NoneToList] = []
 
-    projects: list[Project] = []
+    projects: Annotated[list[Project], NoneToList] = []
 
-    certifications: list[str] = []
+    certifications: StrList = []
 
-    achievements: list[str] = []
+    achievements: StrList = []
 
-    languages: list[str] = []
+    languages: StrList = []

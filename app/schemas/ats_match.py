@@ -1,6 +1,9 @@
+from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field
+
+from app.schemas.llm_types import StrList
 
 
 class ATSMatchResult(BaseModel):
@@ -44,27 +47,27 @@ class ATSMatchResult(BaseModel):
         description="Certification matching score",
     )
 
-    matched_skills: list[str] = Field(
+    matched_skills: StrList = Field(
         default_factory=list,
         description="Skills present in both resume and job description",
     )
 
-    missing_skills: list[str] = Field(
+    missing_skills: StrList = Field(
         default_factory=list,
         description="Important skills missing from the resume",
     )
 
-    strengths: list[str] = Field(
+    strengths: StrList = Field(
         default_factory=list,
         description="Strong points in the resume",
     )
 
-    weaknesses: list[str] = Field(
+    weaknesses: StrList = Field(
         default_factory=list,
         description="Weak points in the resume",
     )
 
-    suggestions: list[str] = Field(
+    suggestions: StrList = Field(
         default_factory=list,
         description="Suggestions to improve ATS score",
     )
@@ -73,11 +76,6 @@ class ATSMatchResult(BaseModel):
         default="",
         description="Overall ATS analysis",
     )
-from datetime import datetime
-from typing import Optional
-
-from pydantic import BaseModel
-
 
 class ATSMatchResponse(BaseModel):
 
@@ -99,11 +97,11 @@ class ATSMatchResponse(BaseModel):
 
     certification_score: int
 
-    matched_skills: list[str]
+    matched_skills: StrList
 
-    missing_skills: list[str]
+    missing_skills: StrList
 
-    suggestions: list[str]
+    suggestions: StrList
 
     analysis: Optional[str]
 

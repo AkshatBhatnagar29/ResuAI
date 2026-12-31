@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
+from google.auth.exceptions import GoogleAuthError
+from googleapiclient.errors import HttpError
 from sqlalchemy.orm import Session
 
 from app.database.dependencies import get_db
@@ -27,6 +29,21 @@ def sync_job(
             detail=str(e),
         )
 
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Google Calendar is not connected. Add "
+                "credentials/credentials.json (README, step 6)."
+            ),
+        )
+
+    except (HttpError, GoogleAuthError) as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Google Calendar refused the request: {e}",
+        )
+
 
 @router.delete("/{job_id}")
 def delete_calendar_event(
@@ -43,4 +60,19 @@ def delete_calendar_event(
         raise HTTPException(
             status_code=404,
             detail=str(e),
+        )
+
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Google Calendar is not connected. Add "
+                "credentials/credentials.json (README, step 6)."
+            ),
+        )
+
+    except (HttpError, GoogleAuthError) as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Google Calendar refused the request: {e}",
         )

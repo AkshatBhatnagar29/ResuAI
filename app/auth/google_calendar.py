@@ -16,6 +16,10 @@ CREDENTIALS_PATH = (
     / "credentials2.json"
 )
 
+# The README has you save a single credentials.json for Gmail and Calendar.
+if not CREDENTIALS_PATH.exists():
+    CREDENTIALS_PATH = CREDENTIALS_PATH.with_name("credentials.json")
+
 TOKEN_PATH = (
     BASE_DIR
     / "tokens"

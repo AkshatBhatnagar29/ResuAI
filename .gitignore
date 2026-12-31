@@ -115,3 +115,10 @@ site/
 *.key
 *.crt
 *.p12
+
+# ===========================
+# Scraper and test leftovers
+# ===========================
+debug.html
+debug_login.png
+.pytest_tmp/

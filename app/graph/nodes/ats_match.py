@@ -27,32 +27,31 @@ def ats_match_node(state: WorkflowState):
             )
             return state
 
-        users = UserRepository.get_all(db)
+        user_ids = [
+            user.id
+            for user in UserRepository.get_all(db)
+            if user.resume and user.resume.parsed_resume
+        ]
         matched_users = 0
 
-        for user in users:
+        for user_id in user_ids:
 
-            if (
-                user.resume
-                and user.resume.parsed_resume
-            ):
+            try:
 
-                try:
+                ATSMatchingService.match_resume_with_job(
+                    db=db,
+                    user_id=user_id,
+                    job_id=state["job_id"],
+                )
+                matched_users += 1
 
-                    ATSMatchingService.match_resume_with_job(
-                        db=db,
-                        user_id=user.id,
-                        job_id=state["job_id"],
-                    )
-                    matched_users += 1
-
-                except Exception:
-                    logger.exception(
-                        "ATS match failed for user %s job %s",
-                        user.id,
-                        state["job_id"],
-                    )
-                    continue
+            except Exception:
+                db.rollback()
+                logger.exception(
+                    "ATS match failed for user %s job %s",
+                    user_id,
+                    state["job_id"],
+                )
 
         if matched_users == 0:
             state["status"] = "ATS_MATCH_SKIPPED"

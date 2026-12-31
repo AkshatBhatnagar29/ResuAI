@@ -1,3 +1,5 @@
+import logging
+
 from sqlalchemy.orm import Session
 
 from app.repositories.resume_repository import ResumeRepository
@@ -6,7 +8,8 @@ from app.repositories.ats_match import ATSMatchRepository
 
 from app.services.service_container import ServiceContainer
 
-from app.repositories.job_repository import JobRepository
+logger = logging.getLogger(__name__)
+
 
 class ATSMatchingService:
 
@@ -169,19 +172,25 @@ class ATSMatchingService:
         user_id: int,
     ):
 
-        jobs = JobRepository.get_all(db)
+        job_ids = [job.id for job in JobRepository.get_all(db)]
 
-        for job in jobs:
+        for job_id in job_ids:
 
             try:
 
                 ATSMatchingService.match_resume_with_job(
                     db=db,
                     user_id=user_id,
-                    job_id=job.id,
+                    job_id=job_id,
                 )
 
             except Exception:
-                # Ignore jobs that cannot be matched
-                # (missing data, invalid job, etc.)
-                continue
+                # One bad job must not stop the rest. The rollback matters:
+                # without it a failed statement breaks every later job.
+                db.rollback()
+                logger.warning(
+                    "ATS recompute skipped job %s for user %s",
+                    job_id,
+                    user_id,
+                    exc_info=True,
+                )
